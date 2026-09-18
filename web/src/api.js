@@ -1,0 +1,67 @@
+async function request(url, options = {}) {
+  const opts = { credentials: 'same-origin', ...options };
+  if (opts.body && !(opts.body instanceof FormData)) {
+    opts.headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+    if (typeof opts.body !== 'string') opts.body = JSON.stringify(opts.body);
+  }
+  const res = await fetch(url, opts);
+  let data = null;
+  const text = await res.text();
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { raw: text };
+    }
+  }
+  if (!res.ok) {
+    const error = new Error((data && data.error) || `请求失败 (${res.status})`);
+    error.status = res.status;
+    error.data = data;
+    throw error;
+  }
+  return data;
+}
+
+function qs(params) {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params || {})) {
+    if (value !== undefined && value !== null && value !== '') search.set(key, value);
+  }
+  const str = search.toString();
+  return str ? `?${str}` : '';
+}
+
+export const api = {
+  status: () => request('/api/status'),
+  setup: (payload) => request('/api/setup', { method: 'POST', body: payload }),
+  login: (payload) => request('/api/auth/login', { method: 'POST', body: payload }),
+  logout: () => request('/api/auth/logout', { method: 'POST' }),
+  me: () => request('/api/auth/me'),
+
+  classes: () => request('/api/classes'),
+  getMemo: (classId) => request(`/api/classes/${classId}/memo`),
+  saveMemo: (classId, payload) => request(`/api/classes/${classId}/memo`, { method: 'PUT', body: payload }),
+  history: (classId, params) => request(`/api/classes/${classId}/history${qs(params)}`),
+  updateHistory: (classId, id, payload) =>
+    request(`/api/classes/${classId}/history/${id}`, { method: 'PUT', body: payload }),
+  deleteHistory: (classId, id) => request(`/api/classes/${classId}/history/${id}`, { method: 'DELETE' }),
+  announcements: (classId) => request(`/api/classes/${classId}/announcements`),
+  createAnnouncement: (classId, payload) =>
+    request(`/api/classes/${classId}/announcements`, { method: 'POST', body: payload }),
+  updateAnnouncement: (id, payload) => request(`/api/announcements/${id}`, { method: 'PUT', body: payload }),
+  deleteAnnouncement: (id) => request(`/api/announcements/${id}`, { method: 'DELETE' }),
+  markAnnouncementRead: (id) => request(`/api/announcements/${id}/read`, { method: 'POST' }),
+
+  overview: () => request('/api/admin/overview'),
+  saveSettings: (payload) => request('/api/admin/settings', { method: 'PUT', body: payload }),
+  createClass: (payload) => request('/api/admin/classes', { method: 'POST', body: payload }),
+  updateClass: (id, payload) => request(`/api/admin/classes/${id}`, { method: 'PUT', body: payload }),
+  deleteClass: (id) => request(`/api/admin/classes/${id}`, { method: 'DELETE' }),
+  users: (params) => request(`/api/admin/users${qs(params)}`),
+  exportUsers: (params) => request(`/api/admin/users/export${qs(params)}`),
+  importUsers: (payload) => request('/api/admin/users/import', { method: 'POST', body: payload }),
+  createUser: (payload) => request('/api/admin/users', { method: 'POST', body: payload }),
+  updateUser: (id, payload) => request(`/api/admin/users/${id}`, { method: 'PUT', body: payload }),
+  deleteUser: (id) => request(`/api/admin/users/${id}`, { method: 'DELETE' })
+};

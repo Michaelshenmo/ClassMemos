@@ -1,0 +1,61 @@
+import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import publicRoutes from './routes/public.js';
+import contentRoutes from './routes/content.js';
+import adminRoutes from './routes/admin.js';
+import { loadDb } from './store.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = path.join(__dirname, '..');
+const DIST_DIR = path.join(ROOT_DIR, 'dist');
+
+const app = express();
+const PORT = Number(process.env.PORT || 3000);
+
+app.disable('x-powered-by');
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true }));
+
+app.get('/api/health', (req, res) => res.json({ ok: true, time: new Date().toISOString() }));
+app.use('/api', publicRoutes);
+app.use('/api', contentRoutes);
+app.use('/api', adminRoutes);
+
+if (fs.existsSync(DIST_DIR)) {
+  app.use(express.static(DIST_DIR, { index: false }));
+
+  const page = (file) => (req, res) => res.sendFile(path.join(DIST_DIR, file));
+  app.get('/', page('index.html'));
+  app.get('/setup', page('setup.html'));
+} else {
+  app.get('/', (req, res) => {
+    res.status(200).send('前端尚未构建。开发模式请访问 Vite 地址，或先运行 npm run build。');
+  });
+}
+
+app.use((req, res) => {
+  res.status(404).json({ error: 'Not found' });
+});
+
+app.use((err, req, res, next) => {
+  console.error('[server]', err);
+  if (res.headersSent) return next(err);
+  res.status(500).json({ error: '服务器内部错误' });
+});
+
+/* Poll once a minute so memos archive at midnight even without incoming traffic. */
+setInterval(() => {
+  try {
+    loadDb();
+  } catch (err) {
+    console.error('[archive]', err);
+  }
+}, 60 * 1000);
+
+app.listen(PORT, () => {
+  console.log(`[school-task-display] server listening on http://localhost:${PORT}`);
+  loadDb();
+});
