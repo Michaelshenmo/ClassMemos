@@ -1,7 +1,7 @@
 /**
  * Role hierarchy and authorization helpers.
  *
- * 普通用户 < 课代表 < 班干部 < 教师 < 管理员 < 主管理员
+ * 普通用户 < 课代表 < 操作员 < 教师 < 管理员 < 主管理员
  */
 
 export const ROLE_ORDER = ['user', 'rep', 'officer', 'teacher', 'admin', 'superadmin'];
@@ -9,7 +9,7 @@ export const ROLE_ORDER = ['user', 'rep', 'officer', 'teacher', 'admin', 'supera
 export const ROLE_LABELS = {
   user: '普通用户',
   rep: '课代表',
-  officer: '班干部',
+  officer: '操作员',
   teacher: '教师',
   admin: '管理员',
   superadmin: '主管理员'
@@ -71,7 +71,7 @@ export function canManageSettings(user) {
  * Whether `actor` may edit `target` at all.
  * - The super admin is untouchable by anyone except themselves.
  * - Admin and above may manage everyone except the super admin.
- * - Teachers may only manage students (up to 班干部) who share one of their classes.
+ * - Teachers may only manage students (up to 操作员) who share one of their classes.
  */
 export function canManageUser(actor, target) {
   if (!actor || !target) return false;

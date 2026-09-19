@@ -203,7 +203,7 @@ router.get('/classes/:classId/announcements', requireAuth, (req, res) => {
 
 router.post('/classes/:classId/announcements', requireAuth, (req, res) => {
   if (!canManageAnnouncements(req.user)) {
-    res.status(403).json({ error: '只有班干部及更高权限可以发布公告' });
+    res.status(403).json({ error: '只有操作员及更高权限可以发布公告' });
     return;
   }
   const ctx = guardClass(req, res);
@@ -240,7 +240,7 @@ function findAnnouncement(db, id) {
 
 router.put('/announcements/:id', requireAuth, (req, res) => {
   if (!canManageAnnouncements(req.user)) {
-    res.status(403).json({ error: '只有班干部及更高权限可以修改公告' });
+    res.status(403).json({ error: '只有操作员及更高权限可以修改公告' });
     return;
   }
   const db = loadDb();
@@ -286,7 +286,7 @@ router.post('/announcements/:id/read', requireAuth, (req, res) => {
 
 router.delete('/announcements/:id', requireAuth, (req, res) => {
   if (!canManageAnnouncements(req.user)) {
-    res.status(403).json({ error: '只有班干部及更高权限可以删除公告' });
+    res.status(403).json({ error: '只有操作员及更高权限可以删除公告' });
     return;
   }
   const db = loadDb();

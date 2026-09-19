@@ -44,7 +44,7 @@ export function escapeHtml(value) {
 export const ROLE_LABELS = {
   user: '普通用户',
   rep: '课代表',
-  officer: '班干部',
+  officer: '操作员',
   teacher: '教师',
   admin: '管理员',
   superadmin: '主管理员'
