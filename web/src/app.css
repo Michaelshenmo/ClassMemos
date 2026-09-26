@@ -113,6 +113,64 @@ a {
   color: var(--md-sys-color-on-secondary-container);
   font-size: 0.85rem;
   white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: filter 0.15s ease, box-shadow 0.15s ease;
+}
+
+.user-chip:hover {
+  filter: brightness(0.96);
+  box-shadow: var(--app-shadow);
+}
+
+.user-chip:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+/* Profile dialog */
+.profile-dialog {
+  min-width: min(420px, 84vw);
+}
+
+.profile-row {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.profile-label {
+  width: 80px;
+  flex-shrink: 0;
+  padding-top: 2px;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.9rem;
+}
+
+.profile-value {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.profile-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.profile-role md-icon {
+  font-size: 18px;
+}
+
+.profile-classes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.profile-dialog .field {
+  margin-bottom: 6px;
 }
 
 .user-chip md-icon {
@@ -786,6 +844,101 @@ a {
 
 .book-row > md-icon-button {
   flex-shrink: 0;
+}
+
+/* ------------------------------- Duty record ------------------------------- */
+.duty-list {
+  display: grid;
+  gap: 10px;
+}
+
+.duty-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--md-sys-color-surface-container);
+  border: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.duty-row md-checkbox {
+  flex-shrink: 0;
+}
+
+.duty-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.duty-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.duty-id {
+  font-size: 0.8rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.duty-task {
+  font-size: 0.85rem;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+  white-space: nowrap;
+}
+
+.duty-task.muted {
+  background: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.duty-picker {
+  max-height: 360px;
+}
+
+.duty-task-list {
+  display: grid;
+  gap: 10px;
+}
+
+.duty-task-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.duty-task-row .duty-info {
+  flex: 1;
+}
+
+.duty-task-row md-outlined-select {
+  min-width: 200px;
+}
+
+.duty-record-group {
+  margin-bottom: 22px;
+}
+
+.duty-record-group h4 {
+  margin: 0 0 10px;
+}
+
+@media (max-width: 560px) {
+  .duty-task-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .duty-task-row md-outlined-select {
+    min-width: 0;
+  }
 }
 
 .stats-grid {

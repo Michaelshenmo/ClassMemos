@@ -43,6 +43,9 @@ function defaultDb() {
     memos: [],
     historyMemos: [],
     announcements: [],
+    dutyPresets: [],
+    dutyAssignments: [],
+    dutyAttendance: [],
     lastArchiveDate: null,
     createdAt: new Date().toISOString()
   };
@@ -96,7 +99,10 @@ export function loadDb() {
     users: Array.isArray(parsed.users) ? parsed.users : [],
     memos: Array.isArray(parsed.memos) ? parsed.memos : [],
     historyMemos: Array.isArray(parsed.historyMemos) ? parsed.historyMemos : [],
-    announcements: Array.isArray(parsed.announcements) ? parsed.announcements : []
+    announcements: Array.isArray(parsed.announcements) ? parsed.announcements : [],
+    dutyPresets: Array.isArray(parsed.dutyPresets) ? parsed.dutyPresets : [],
+    dutyAssignments: Array.isArray(parsed.dutyAssignments) ? parsed.dutyAssignments : [],
+    dutyAttendance: Array.isArray(parsed.dutyAttendance) ? parsed.dutyAttendance : []
   };
 
   if (archiveIfNeeded(db)) saveDb(db);

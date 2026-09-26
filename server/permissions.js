@@ -55,6 +55,10 @@ export function canManageAnnouncements(user) {
   return isAtLeast(user, 'officer');
 }
 
+export function canManageDuty(user) {
+  return isAtLeast(user, 'officer');
+}
+
 export function canManageUsers(user) {
   return isAtLeast(user, 'teacher');
 }

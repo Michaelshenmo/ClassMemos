@@ -16,7 +16,8 @@ import {
   formatDate,
   formatDay,
   parseCsv,
-  downloadText
+  downloadText,
+  downloadBlob
 } from './ui.js';
 
 applyStoredTheme();
@@ -39,6 +40,19 @@ const state = {
   history: { items: [], page: 1, pageSize: 20, total: 0, from: '', to: '', expanded: new Set(), editingId: null },
   announcements: [],
   unreadCount: 0,
+  duty: {
+    view: 'display',
+    date: '',
+    presets: [],
+    members: [],
+    attendance: {},
+    classStudents: [],
+    canManage: false,
+    editing: false,
+    draftSelected: {},
+    draftTasks: {},
+    draftAttendance: {}
+  },
   manage: {
     view: 'users',
     classes: [],
@@ -269,6 +283,102 @@ function renderLogin() {
 
 /* ------------------------------- Shell ------------------------------- */
 
+function openProfileDialog() {
+  const me = state.me;
+  if (!me) return;
+
+  const classNodes = (me.classIds || [])
+    .map((id) => state.classes.find((c) => c.id === id))
+    .filter(Boolean)
+    .map((c) => h('span', { class: 'class-chip', text: c.name }));
+
+  const infoRow = (label, value) =>
+    h(
+      'div',
+      { class: 'profile-row' },
+      h('span', { class: 'profile-label', text: label }),
+      h('div', { class: 'profile-value' }, value)
+    );
+
+  const oldPw = h('md-outlined-text-field', { class: 'field', label: '原密码', type: 'password', required: true });
+  const newPw = h('md-outlined-text-field', {
+    class: 'field',
+    label: '新密码',
+    type: 'password',
+    required: true,
+    supportingText: '至少 6 个字符'
+  });
+  const confirmPw = h('md-outlined-text-field', { class: 'field', label: '确认新密码', type: 'password', required: true });
+  const errorText = h('p', { class: 'error-text' });
+
+  const submit = h(
+    'md-filled-button',
+    {
+      '@click': async () => {
+        errorText.textContent = '';
+        if (!oldPw.value) {
+          errorText.textContent = '请输入原密码';
+          return;
+        }
+        if (!newPw.value || newPw.value.length < 6) {
+          errorText.textContent = '新密码至少需要 6 个字符';
+          return;
+        }
+        if (newPw.value !== confirmPw.value) {
+          errorText.textContent = '两次输入的新密码不一致';
+          return;
+        }
+        submit.disabled = true;
+        try {
+          await api.changePassword({ oldPassword: oldPw.value, newPassword: newPw.value });
+          toast('密码修改成功');
+          dlg.close('ok');
+        } catch (err) {
+          errorText.textContent = err.message || '修改失败';
+          submit.disabled = false;
+        }
+      }
+    },
+    h('md-icon', { slot: 'icon', text: 'lock_reset' }),
+    '修改密码'
+  );
+
+  const dlg = h(
+    'md-dialog',
+    {},
+    h('div', { slot: 'headline', text: '个人信息' }),
+    h(
+      'div',
+      { slot: 'content', class: 'dialog-form profile-dialog' },
+      infoRow('学号', me.username),
+      infoRow('姓名', me.displayName || '—'),
+      infoRow(
+        '权限',
+        h('span', { class: 'profile-role' }, h('md-icon', { text: ROLE_ICONS[me.role] || 'person' }), roleLabel(me.role))
+      ),
+      infoRow('所在班级', classNodes.length ? h('div', { class: 'profile-classes' }, classNodes) : '未分配'),
+      infoRow('设备 SN', me.deviceSn || '—'),
+      infoRow('设备 MAC', me.deviceMac || '—'),
+      infoRow('创建时间', formatDate(me.createdAt)),
+      h('md-divider', { style: { margin: '10px 0' } }),
+      h('h4', { style: { margin: '4px 0' }, text: '修改密码' }),
+      oldPw,
+      newPw,
+      confirmPw,
+      errorText
+    ),
+    h(
+      'div',
+      { slot: 'actions' },
+      h('md-text-button', { '@click': () => dlg.close('cancel') }, '关闭'),
+      submit
+    )
+  );
+  document.body.append(dlg);
+  dlg.addEventListener('closed', () => dlg.remove());
+  dlg.show();
+}
+
 function classSwitcher() {
   const cls = currentClass();
   if (state.classes.length > 1) {
@@ -283,6 +393,7 @@ function classSwitcher() {
       state.history.expanded = new Set();
       state.history.editingId = null;
       state.editingToday = false;
+      state.duty.editing = false;
       await render();
       await refreshAnnouncements({ popup: true });
     });
@@ -324,7 +435,19 @@ function appBar() {
   const me = state.me;
   const userChip = h(
     'span',
-    { class: 'user-chip', title: roleLabel(me.role) },
+    {
+      class: 'user-chip',
+      title: '查看个人信息',
+      role: 'button',
+      tabindex: '0',
+      '@click': () => openProfileDialog(),
+      '@keydown': (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openProfileDialog();
+        }
+      }
+    },
     h('md-icon', { text: ROLE_ICONS[me.role] || 'person' }),
     `${me.displayName || me.username}`
   );
@@ -392,7 +515,8 @@ function navBar() {
   const items = [
     navItem('today', 'today', '今日备忘录'),
     navItem('history', 'history', '历史备忘录'),
-    navItem('announcements', 'campaign', '班级公告')
+    navItem('announcements', 'campaign', '班级公告'),
+    navItem('duty', 'cleaning_services', '值日记录')
   ];
   if (state.permissions.canManageUsers) {
     items.push(navItem('manage', 'admin_panel_settings', '管理后台'));
@@ -988,6 +1112,522 @@ async function renderAnnouncements(main) {
           })
         )
       );
+    });
+  }
+
+  main.append(card);
+}
+
+/* ------------------------------- Duty record ------------------------------- */
+
+function dutyTab(view, icon, label) {
+  return h(
+    'button',
+    {
+      class: `nav-item${state.duty.view === view ? ' active' : ''}`,
+      type: 'button',
+      '@click': () => {
+        if (state.duty.view === view) return;
+        state.duty.view = view;
+        state.duty.editing = false;
+        render();
+      }
+    },
+    h('md-icon', { text: icon }),
+    label
+  );
+}
+
+async function renderDuty(main) {
+  const cls = currentClass();
+  if (!cls) {
+    main.append(emptyState('class', '你还没有被分配到任何班级。'));
+    return;
+  }
+
+  let data;
+  try {
+    data = await api.dutyGet(cls.id);
+  } catch (err) {
+    handleError(err);
+    return;
+  }
+
+  const d = state.duty;
+  d.date = data.date;
+  d.presets = data.presets || [];
+  d.members = data.members || [];
+  d.attendance = data.attendance || {};
+  d.classStudents = data.classStudents || [];
+  d.canManage = Boolean(data.canManage);
+
+  d.draftAttendance = {};
+  d.draftSelected = {};
+  d.draftTasks = {};
+  d.members.forEach((m) => {
+    d.draftAttendance[m.studentId] = Boolean(d.attendance[m.studentId]);
+    d.draftSelected[m.studentId] = true;
+    d.draftTasks[m.studentId] = m.taskId || '';
+  });
+  if (!d.canManage && d.view !== 'display') d.view = 'display';
+
+  const tabs = [dutyTab('display', 'visibility', '值日展示')];
+  if (d.canManage) {
+    tabs.push(dutyTab('settings', 'edit_note', '值日生设置'));
+    tabs.push(dutyTab('presets', 'tune', '任务预设'));
+    tabs.push(dutyTab('records', 'fact_check', '考勤记录'));
+  }
+  main.append(h('div', { class: 'app-nav' }, tabs));
+
+  if (d.view === 'display') renderDutyDisplay(main);
+  else if (d.view === 'settings') renderDutySettings(main);
+  else if (d.view === 'presets') renderDutyPresets(main);
+  else if (d.view === 'records') await renderDutyRecords(main);
+}
+
+function attendanceDirty() {
+  const d = state.duty;
+  return d.members.some((m) => Boolean(d.attendance[m.studentId]) !== Boolean(d.draftAttendance[m.studentId]));
+}
+
+function updateAttendButton() {
+  const btn = document.querySelector('.duty-attend-btn');
+  if (btn) btn.disabled = !attendanceDirty();
+}
+
+function openAttendanceDialog() {
+  const cls = currentClass();
+  const d = state.duty;
+  formDialog({
+    title: '校验登录密码',
+    fields: [{ key: 'password', label: '请输入你的登录密码', type: 'password', required: true }],
+    submitText: '确认考勤',
+    onSubmit: async (values) => {
+      if (!values.password) {
+        toast('请输入密码', true);
+        return;
+      }
+      const records = d.members.map((m) => ({
+        studentId: m.studentId,
+        qualified: Boolean(d.draftAttendance[m.studentId])
+      }));
+      try {
+        await api.dutyAttendance(cls.id, { date: d.date, password: values.password, records });
+        toast('考勤已保存');
+        render();
+      } catch (err) {
+        handleError(err);
+      }
+    }
+  });
+}
+
+function renderDutyDisplay(main) {
+  const d = state.duty;
+  const card = h(
+    'section',
+    { class: 'card' },
+    h(
+      'div',
+      { class: 'card-head' },
+      h('md-icon', { text: 'cleaning_services' }),
+      h('h3', { text: '今日值日生' }),
+      h('div', { class: 'spacer' }),
+      h(
+        'span',
+        { class: 'memo-date-badge' },
+        h('md-icon', { text: 'calendar_today', style: { fontSize: '18px' } }),
+        formatDay(d.date)
+      )
+    )
+  );
+
+  if (!d.members.length) {
+    card.append(emptyState('cleaning_services', '今日暂未安排值日生。'));
+    main.append(card);
+    return;
+  }
+
+  const list = h('div', { class: 'duty-list' });
+  d.members.forEach((m) => {
+    const row = h('div', { class: 'duty-row' });
+    if (d.canManage) {
+      const cb = h('md-checkbox', { checked: Boolean(d.draftAttendance[m.studentId]) });
+      cb.addEventListener('change', () => {
+        d.draftAttendance[m.studentId] = cb.checked;
+        updateAttendButton();
+      });
+      row.append(cb);
+    }
+    row.append(
+      h(
+        'div',
+        { class: 'duty-info' },
+        h('span', { class: 'duty-name', text: m.name || m.username }),
+        h('span', { class: 'duty-id muted', text: m.username })
+      ),
+      h('span', { class: `duty-task${m.taskName ? '' : ' muted'}`, text: m.taskName || '未分配任务' })
+    );
+    list.append(row);
+  });
+  card.append(list);
+
+  if (d.canManage) {
+    const button = h(
+      'md-filled-button',
+      { class: 'duty-attend-btn', disabled: true, '@click': () => openAttendanceDialog() },
+      h('md-icon', { slot: 'icon', text: 'task_alt' }),
+      '考勤并标记为达标'
+    );
+    card.append(h('div', { class: 'editor-actions', style: { marginTop: '18px' } }, button));
+    updateAttendButton();
+  }
+
+  main.append(card);
+}
+
+function renderDutySettings(main) {
+  const cls = currentClass();
+  const d = state.duty;
+
+  const head = h(
+    'div',
+    { class: 'card-head' },
+    h('md-icon', { text: 'edit_note' }),
+    h('h3', { text: '值日生设置' }),
+    h('div', { class: 'spacer' }),
+    d.editing
+      ? null
+      : h(
+          'md-filled-tonal-button',
+          {
+            '@click': () => {
+              d.editing = true;
+              render();
+            }
+          },
+          h('md-icon', { slot: 'icon', text: 'edit' }),
+          '编辑值日生'
+        )
+  );
+
+  const card = h('section', { class: 'card' }, head);
+
+  if (d.editing) {
+    card.append(h('p', { class: 'muted', text: '在班级名单中勾选今日值日生，确定后返回任务设置。' }));
+    const list = h('div', { class: 'checkbox-list duty-picker' });
+    d.classStudents.forEach((s) => {
+      const cb = h('md-checkbox', { checked: Boolean(d.draftSelected[s.id]) });
+      cb.addEventListener('change', () => {
+        d.draftSelected[s.id] = cb.checked;
+      });
+      list.append(h('label', {}, cb, h('span', { text: `${s.name || s.username}（${s.username}）` })));
+    });
+    if (!d.classStudents.length) list.append(h('span', { class: 'muted', text: '班级暂无学生。' }));
+    card.append(list);
+    card.append(
+      h(
+        'div',
+        { class: 'editor-actions', style: { marginTop: '16px' } },
+        h(
+          'md-filled-button',
+          {
+            '@click': async () => {
+              const students = d.classStudents
+                .filter((s) => d.draftSelected[s.id])
+                .map((s) => ({ studentId: s.id, taskId: d.draftTasks[s.id] || '' }));
+              try {
+                await api.dutySave(cls.id, { date: d.date, students });
+                d.editing = false;
+                toast('值日生已更新');
+                render();
+              } catch (err) {
+                handleError(err);
+              }
+            }
+          },
+          h('md-icon', { slot: 'icon', text: 'check' }),
+          '确定'
+        ),
+        h(
+          'md-text-button',
+          {
+            '@click': () => {
+              d.editing = false;
+              render();
+            }
+          },
+          '取消'
+        )
+      )
+    );
+  } else if (!d.members.length) {
+    card.append(emptyState('group', '今日暂无值日生，点击右上角「编辑值日生」添加。'));
+  } else {
+    const list = h('div', { class: 'duty-task-list' });
+    d.members.forEach((m) => {
+      const select = h('md-outlined-select', { label: '任务' });
+      select.append(h('md-select-option', { value: '' }, h('div', { slot: 'headline', text: '未分配' })));
+      d.presets.forEach((p) =>
+        select.append(h('md-select-option', { value: p.id }, h('div', { slot: 'headline', text: p.name })))
+      );
+      select.value = m.taskId || '';
+      select.addEventListener('change', () => {
+        d.draftTasks[m.studentId] = select.value;
+      });
+      list.append(
+        h(
+          'div',
+          { class: 'duty-task-row' },
+          h(
+            'div',
+            { class: 'duty-info' },
+            h('span', { class: 'duty-name', text: m.name || m.username }),
+            h('span', { class: 'duty-id muted', text: m.username })
+          ),
+          select
+        )
+      );
+    });
+    card.append(list);
+    card.append(
+      h(
+        'div',
+        { class: 'editor-actions', style: { marginTop: '16px' } },
+        h(
+          'md-filled-button',
+          {
+            '@click': async () => {
+              const students = d.members.map((m) => ({ studentId: m.studentId, taskId: d.draftTasks[m.studentId] || '' }));
+              try {
+                await api.dutySave(cls.id, { date: d.date, students });
+                toast('任务已保存');
+                render();
+              } catch (err) {
+                handleError(err);
+              }
+            }
+          },
+          h('md-icon', { slot: 'icon', text: 'save' }),
+          '保存'
+        )
+      )
+    );
+  }
+
+  main.append(card);
+}
+
+function renderDutyPresets(main) {
+  const cls = currentClass();
+  const d = state.duty;
+
+  const input = h('md-outlined-text-field', { label: '新预设名称', style: { minWidth: '240px' } });
+  const add = h(
+    'md-filled-button',
+    {
+      '@click': async () => {
+        const name = input.value.trim();
+        if (!name) {
+          toast('请输入预设名称', true);
+          return;
+        }
+        try {
+          await api.dutyCreatePreset(cls.id, { name });
+          toast('预设已添加');
+          render();
+        } catch (err) {
+          handleError(err);
+        }
+      }
+    },
+    h('md-icon', { slot: 'icon', text: 'add' }),
+    '添加'
+  );
+
+  const card = h(
+    'section',
+    { class: 'card' },
+    h('div', { class: 'card-head' }, h('md-icon', { text: 'tune' }), h('h3', { text: '任务预设' })),
+    h('div', { class: 'filter-bar' }, input, add)
+  );
+
+  if (!d.presets.length) {
+    card.append(emptyState('tune', '暂无任务预设。'));
+  } else {
+    d.presets.forEach((p) => {
+      card.append(
+        h(
+          'div',
+          { class: 'book-row' },
+          h('md-icon', { text: 'label' }),
+          h('div', { class: 'book-row-info' }, h('div', { class: 'book-row-title', text: p.name })),
+          h(
+            'md-icon-button',
+            {
+              title: '删除',
+              '@click': async () => {
+                const ok = await confirmDialog(`确定删除预设「${p.name}」吗？`);
+                if (!ok) return;
+                try {
+                  await api.dutyDeletePreset(cls.id, p.id);
+                  toast('已删除');
+                  render();
+                } catch (err) {
+                  handleError(err);
+                }
+              }
+            },
+            h('md-icon', { text: 'delete' })
+          )
+        )
+      );
+    });
+  }
+
+  main.append(card);
+}
+
+function openDutyRecordDialog(entry) {
+  const cls = currentClass();
+  const sw = h('md-switch', { selected: Boolean(entry.qualified) });
+  const dlg = h(
+    'md-dialog',
+    {},
+    h('div', { slot: 'headline', text: '编辑考勤记录' }),
+    h(
+      'div',
+      { slot: 'content', class: 'dialog-form' },
+      h('div', { class: 'muted', text: `${entry.studentName || entry.username} · ${formatDay(entry.date)}` }),
+      h('label', { class: 'switch-field' }, h('span', { class: 'switch-label', text: '考勤达标' }), sw)
+    ),
+    h(
+      'div',
+      { slot: 'actions' },
+      h('md-text-button', { '@click': () => dlg.close('cancel') }, '取消'),
+      h('md-filled-button', { '@click': () => dlg.close('ok') }, '保存')
+    )
+  );
+  document.body.append(dlg);
+  dlg.addEventListener('closed', async () => {
+    if (dlg.returnValue === 'ok') {
+      try {
+        await api.dutyUpdateRecord(cls.id, entry.id, { qualified: Boolean(sw.selected) });
+        toast('已保存');
+        render();
+      } catch (err) {
+        handleError(err);
+      }
+    }
+    dlg.remove();
+  });
+  dlg.show();
+}
+
+async function renderDutyRecords(main) {
+  const cls = currentClass();
+  let data;
+  try {
+    data = await api.dutyRecords(cls.id);
+  } catch (err) {
+    handleError(err);
+    return;
+  }
+  const groups = data.groups || [];
+
+  const exportBtn = h(
+    'md-filled-tonal-button',
+    {
+      '@click': async () => {
+        try {
+          const blob = await api.dutyExport(cls.id);
+          downloadBlob(`duty-${cls.name}-${new Date().toISOString().slice(0, 10)}.xlsx`, blob);
+          toast('已导出考勤记录');
+        } catch (err) {
+          handleError(err);
+        }
+      }
+    },
+    h('md-icon', { slot: 'icon', text: 'download' }),
+    '导出 XLSX'
+  );
+
+  const card = h(
+    'section',
+    { class: 'card' },
+    h('div', { class: 'card-head' }, h('md-icon', { text: 'fact_check' }), h('h3', { text: '考勤记录' }), h('div', { class: 'spacer' }), exportBtn)
+  );
+
+  if (!groups.length) {
+    card.append(emptyState('fact_check', '暂无考勤记录。'));
+  } else {
+    groups.forEach((group) => {
+      const table = h(
+        'table',
+        { class: 'user-table' },
+        h(
+          'thead',
+          {},
+          h(
+            'tr',
+            {},
+            h('th', { text: '学号' }),
+            h('th', { text: '姓名' }),
+            h('th', { text: '任务' }),
+            h('th', { text: '达标' }),
+            h('th', { text: '操作' })
+          )
+        )
+      );
+      const tbody = h('tbody', {});
+      group.entries.forEach((entry) => {
+        tbody.append(
+          h(
+            'tr',
+            {},
+            h('td', { text: entry.username }),
+            h('td', { text: entry.studentName || '—' }),
+            h('td', { text: entry.taskName || '—' }),
+            h(
+              'td',
+              {},
+              h('span', {
+                class: `status-chip ${entry.qualified ? 'status-available' : 'status-unavailable'}`,
+                text: entry.qualified ? '达标' : '未达标'
+              })
+            ),
+            h(
+              'td',
+              {},
+              h(
+                'div',
+                { class: 'actions' },
+                h('md-icon-button', { title: '编辑', '@click': () => openDutyRecordDialog(entry) }, h('md-icon', { text: 'edit' })),
+                h(
+                  'md-icon-button',
+                  {
+                    title: '删除',
+                    '@click': async () => {
+                      const ok = await confirmDialog(`确定删除 ${entry.studentName || entry.username} 的这条考勤记录吗？`);
+                      if (!ok) return;
+                      try {
+                        await api.dutyDeleteRecord(cls.id, entry.id);
+                        toast('已删除');
+                        render();
+                      } catch (err) {
+                        handleError(err);
+                      }
+                    }
+                  },
+                  h('md-icon', { text: 'delete' })
+                )
+              )
+            )
+          )
+        );
+      });
+      table.append(tbody);
+      card.append(h('div', { class: 'duty-record-group' }, h('h4', { text: formatDay(group.date) }), h('div', { class: 'table-wrap' }, table)));
     });
   }
 
@@ -1594,6 +2234,7 @@ async function render() {
     if (state.view === 'today') await renderToday(main);
     else if (state.view === 'history') await renderHistory(main);
     else if (state.view === 'announcements') await renderAnnouncements(main);
+    else if (state.view === 'duty') await renderDuty(main);
     else if (state.view === 'manage') await renderManage(main);
   } catch (err) {
     handleError(err);

@@ -23,6 +23,22 @@ async function request(url, options = {}) {
   return data;
 }
 
+async function requestBlob(url) {
+  const res = await fetch(url, { credentials: 'same-origin' });
+  if (!res.ok) {
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      /* ignore */
+    }
+    const error = new Error((data && data.error) || `请求失败 (${res.status})`);
+    error.status = res.status;
+    throw error;
+  }
+  return res.blob();
+}
+
 function qs(params) {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params || {})) {
@@ -38,6 +54,7 @@ export const api = {
   login: (payload) => request('/api/auth/login', { method: 'POST', body: payload }),
   logout: () => request('/api/auth/logout', { method: 'POST' }),
   me: () => request('/api/auth/me'),
+  changePassword: (payload) => request('/api/auth/password', { method: 'POST', body: payload }),
 
   classes: () => request('/api/classes'),
   getMemo: (classId) => request(`/api/classes/${classId}/memo`),
@@ -63,5 +80,19 @@ export const api = {
   importUsers: (payload) => request('/api/admin/users/import', { method: 'POST', body: payload }),
   createUser: (payload) => request('/api/admin/users', { method: 'POST', body: payload }),
   updateUser: (id, payload) => request(`/api/admin/users/${id}`, { method: 'PUT', body: payload }),
-  deleteUser: (id) => request(`/api/admin/users/${id}`, { method: 'DELETE' })
+  deleteUser: (id) => request(`/api/admin/users/${id}`, { method: 'DELETE' }),
+
+  dutyGet: (classId, date) => request(`/api/classes/${classId}/duty${qs({ date })}`),
+  dutySave: (classId, payload) => request(`/api/classes/${classId}/duty`, { method: 'PUT', body: payload }),
+  dutyPresets: (classId) => request(`/api/classes/${classId}/duty/presets`),
+  dutyCreatePreset: (classId, payload) =>
+    request(`/api/classes/${classId}/duty/presets`, { method: 'POST', body: payload }),
+  dutyDeletePreset: (classId, id) => request(`/api/classes/${classId}/duty/presets/${id}`, { method: 'DELETE' }),
+  dutyAttendance: (classId, payload) =>
+    request(`/api/classes/${classId}/duty/attendance`, { method: 'POST', body: payload }),
+  dutyRecords: (classId) => request(`/api/classes/${classId}/duty/records`),
+  dutyUpdateRecord: (classId, id, payload) =>
+    request(`/api/classes/${classId}/duty/records/${id}`, { method: 'PUT', body: payload }),
+  dutyDeleteRecord: (classId, id) => request(`/api/classes/${classId}/duty/records/${id}`, { method: 'DELETE' }),
+  dutyExport: (classId, params) => requestBlob(`/api/classes/${classId}/duty/export${qs(params)}`)
 };

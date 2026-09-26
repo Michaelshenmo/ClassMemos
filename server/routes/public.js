@@ -13,7 +13,8 @@ import {
   createSessionToken,
   setSessionCookie,
   clearSessionCookie,
-  getSessionUser
+  getSessionUser,
+  requireAuth
 } from '../auth.js';
 import {
   accessibleClasses,
@@ -139,6 +140,29 @@ router.get('/auth/me', (req, res) => {
     },
     assignableRoles: assignableRoles(user)
   });
+});
+
+router.post('/auth/password', requireAuth, (req, res) => {
+  const body = req.body || {};
+  const oldPassword = String(body.oldPassword || '');
+  const newPassword = String(body.newPassword || '');
+  if (!verifyPassword(oldPassword, req.user.passwordHash)) {
+    res.status(403).json({ error: '原密码不正确' });
+    return;
+  }
+  if (newPassword.length < 6) {
+    res.status(400).json({ error: '新密码至少需要 6 个字符' });
+    return;
+  }
+  const db = loadDb();
+  const user = db.users.find((u) => u.id === req.user.id);
+  if (!user) {
+    res.status(404).json({ error: '用户不存在' });
+    return;
+  }
+  user.passwordHash = hashPassword(newPassword);
+  saveDb(db);
+  res.json({ ok: true });
 });
 
 export default router;

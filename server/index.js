@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import publicRoutes from './routes/public.js';
 import contentRoutes from './routes/content.js';
 import adminRoutes from './routes/admin.js';
+import dutyRoutes from './routes/duty.js';
 import { loadDb } from './store.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -23,6 +24,7 @@ app.get('/api/health', (req, res) => res.json({ ok: true, time: new Date().toISO
 app.use('/api', publicRoutes);
 app.use('/api', contentRoutes);
 app.use('/api', adminRoutes);
+app.use('/api', dutyRoutes);
 
 if (fs.existsSync(DIST_DIR)) {
   app.use(express.static(DIST_DIR, { index: false }));

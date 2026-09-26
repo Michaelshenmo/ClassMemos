@@ -5,7 +5,7 @@ const resolvePath = (p) => fileURLToPath(new URL(p, import.meta.url));
 
 export default defineConfig({
   root: 'web',
-  publicDir: false,
+  publicDir: 'public',
   plugins: [
     {
       name: 'setup-route',
