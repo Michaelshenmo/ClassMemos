@@ -46,10 +46,10 @@ function presetsOf(db, classId) {
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.createdAt).localeCompare(String(b.createdAt)));
 }
 
-function buildMembers(db, classId, assignment) {
+function buildMembers(db, classId, students) {
   const users = new Map(db.users.map((u) => [u.id, u]));
   const presets = new Map(presetsOf(db, classId).map((p) => [p.id, p]));
-  return (assignment?.students || [])
+  return (students || [])
     .map((s) => {
       const u = users.get(s.studentId);
       if (!u) return null;
@@ -63,6 +63,21 @@ function buildMembers(db, classId, assignment) {
       };
     })
     .filter(Boolean);
+}
+
+/**
+ * A class has a single persistent duty roster that never auto-rotates or
+ * auto-clears — it only changes when someone edits it. Falls back to the most
+ * recent legacy per-date assignment for data created before rosters existed.
+ */
+function getRoster(db, classId) {
+  const roster = db.dutyRosters.find((r) => r.classId === classId);
+  if (roster) return roster;
+  const legacy = db.dutyAssignments
+    .filter((a) => a.classId === classId)
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  if (legacy.length) return { classId, students: legacy[0].students || [], updatedAt: legacy[0].updatedAt || null };
+  return { classId, students: [], updatedAt: null };
 }
 
 function attendanceOf(db, classId, date) {
@@ -123,7 +138,7 @@ router.get('/classes/:classId/duty', requireAuth, (req, res) => {
   if (!ctx) return;
   const date = normalizeDate(req.query.date);
   const presets = presetsOf(ctx.db, ctx.cls.id);
-  const assignment = ctx.db.dutyAssignments.find((a) => a.classId === ctx.cls.id && a.date === date) || null;
+  const roster = getRoster(ctx.db, ctx.cls.id);
   const canManage = canManageDuty(req.user);
   const attendance = {};
   for (const entry of attendanceOf(ctx.db, ctx.cls.id, date)) {
@@ -133,7 +148,7 @@ router.get('/classes/:classId/duty', requireAuth, (req, res) => {
     date,
     canManage,
     presets: presets.map((p) => ({ id: p.id, name: p.name })),
-    members: buildMembers(ctx.db, ctx.cls.id, assignment),
+    members: buildMembers(ctx.db, ctx.cls.id, roster.students),
     attendance,
     classStudents: canManage
       ? classMembers(ctx.db, ctx.cls.id).map((u) => ({ id: u.id, username: u.username, name: userName(u) }))
@@ -148,7 +163,6 @@ router.put('/classes/:classId/duty', requireAuth, (req, res) => {
   }
   const ctx = guardClass(req, res);
   if (!ctx) return;
-  const date = normalizeDate(req.body?.date);
   const memberIds = new Set(classMembers(ctx.db, ctx.cls.id).map((u) => u.id));
   const presetIds = new Set(presetsOf(ctx.db, ctx.cls.id).map((p) => p.id));
   const raw = Array.isArray(req.body?.students) ? req.body.students : [];
@@ -163,16 +177,17 @@ router.put('/classes/:classId/duty', requireAuth, (req, res) => {
     students.push({ studentId, taskId });
   }
 
-  let assignment = ctx.db.dutyAssignments.find((a) => a.classId === ctx.cls.id && a.date === date);
-  if (assignment) {
-    assignment.students = students;
-    assignment.updatedAt = new Date().toISOString();
+  const now = new Date().toISOString();
+  let roster = ctx.db.dutyRosters.find((r) => r.classId === ctx.cls.id);
+  if (roster) {
+    roster.students = students;
+    roster.updatedAt = now;
   } else {
-    assignment = { id: newId('dutyday'), classId: ctx.cls.id, date, students, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
-    ctx.db.dutyAssignments.push(assignment);
+    roster = { classId: ctx.cls.id, students, createdAt: now, updatedAt: now };
+    ctx.db.dutyRosters.push(roster);
   }
   saveDb(ctx.db);
-  res.json({ ok: true, members: buildMembers(ctx.db, ctx.cls.id, assignment) });
+  res.json({ ok: true, members: buildMembers(ctx.db, ctx.cls.id, roster.students) });
 });
 
 /* ------------------------------- Attendance ------------------------------- */
@@ -192,8 +207,8 @@ router.post('/classes/:classId/duty/attendance', requireAuth, (req, res) => {
   }
 
   const date = normalizeDate(req.body?.date);
-  const assignment = ctx.db.dutyAssignments.find((a) => a.classId === ctx.cls.id && a.date === date) || null;
-  const members = buildMembers(ctx.db, ctx.cls.id, assignment);
+  const roster = getRoster(ctx.db, ctx.cls.id);
+  const members = buildMembers(ctx.db, ctx.cls.id, roster.students);
   if (!members.length) {
     res.status(400).json({ error: '今日没有值日生，请先设置值日生' });
     return;

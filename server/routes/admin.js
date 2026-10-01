@@ -4,7 +4,9 @@ import {
   saveDb,
   newId,
   safeUser,
-  serializeClass
+  serializeClass,
+  dateKeyAt,
+  normalizeOffset
 } from '../store.js';
 import { requireAuth, hashPassword } from '../auth.js';
 import {
@@ -122,12 +124,18 @@ router.get('/admin/overview', requireAuth, requirePermission(canManageUsers, '�
 router.put('/admin/settings', requireAuth, requirePermission(canManageSettings, '只有管理员及更高权限可以修改系统配置'), (req, res) => {
   const db = loadDb();
   const body = req.body || {};
+  const nextTimezone =
+    body.timezoneOffset !== undefined ? normalizeOffset(body.timezoneOffset) : normalizeOffset(db.settings.timezoneOffset);
   db.settings = {
     ...db.settings,
     siteName: String(body.siteName ?? db.settings.siteName).trim() || db.settings.siteName,
     subtitle: String(body.subtitle ?? db.settings.subtitle).trim(),
-    footer: String(body.footer ?? db.settings.footer).trim()
+    footer: String(body.footer ?? db.settings.footer).trim(),
+    timezoneOffset: nextTimezone
   };
+  // Recompute the archive marker in the (possibly new) timezone so changing
+  // the timezone does not trigger an immediate, surprising archive.
+  db.lastArchiveDate = dateKeyAt(nextTimezone);
   saveDb(db);
   res.json({ ok: true, settings: db.settings });
 });

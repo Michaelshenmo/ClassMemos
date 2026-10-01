@@ -15,6 +15,7 @@ import {
   ROLE_ICONS,
   formatDate,
   formatDay,
+  formatUtcOffset,
   parseCsv,
   downloadText,
   downloadBlob
@@ -1315,16 +1316,44 @@ function renderDutySettings(main) {
 
   if (d.editing) {
     card.append(h('p', { class: 'muted', text: '在班级名单中勾选今日值日生，确定后返回任务设置。' }));
+
+    const checkboxes = [];
+    const selectAll = h('md-checkbox', {});
+    selectAll.addEventListener('change', () => {
+      const value = selectAll.checked;
+      d.classStudents.forEach((s) => {
+        d.draftSelected[s.id] = value;
+      });
+      checkboxes.forEach((cb) => {
+        cb.checked = value;
+      });
+    });
+    card.append(
+      h('div', { class: 'duty-select-all' }, h('label', {}, selectAll, h('span', { text: '全选' })))
+    );
+
     const list = h('div', { class: 'checkbox-list duty-picker' });
     d.classStudents.forEach((s) => {
       const cb = h('md-checkbox', { checked: Boolean(d.draftSelected[s.id]) });
       cb.addEventListener('change', () => {
         d.draftSelected[s.id] = cb.checked;
+        const total = d.classStudents.length;
+        const selected = d.classStudents.filter((x) => d.draftSelected[x.id]).length;
+        selectAll.checked = selected === total && total > 0;
+        selectAll.indeterminate = selected > 0 && selected < total;
       });
+      checkboxes.push(cb);
       list.append(h('label', {}, cb, h('span', { text: `${s.name || s.username}（${s.username}）` })));
     });
     if (!d.classStudents.length) list.append(h('span', { class: 'muted', text: '班级暂无学生。' }));
     card.append(list);
+    // reflect current selection in the select-all box
+    {
+      const total = d.classStudents.length;
+      const selected = d.classStudents.filter((x) => d.draftSelected[x.id]).length;
+      selectAll.checked = total > 0 && selected === total;
+      selectAll.indeterminate = selected > 0 && selected < total;
+    }
     card.append(
       h(
         'div',
@@ -1337,7 +1366,7 @@ function renderDutySettings(main) {
                 .filter((s) => d.draftSelected[s.id])
                 .map((s) => ({ studentId: s.id, taskId: d.draftTasks[s.id] || '' }));
               try {
-                await api.dutySave(cls.id, { date: d.date, students });
+                await api.dutySave(cls.id, { students });
                 d.editing = false;
                 toast('值日生已更新');
                 render();
@@ -1400,7 +1429,7 @@ function renderDutySettings(main) {
             '@click': async () => {
               const students = d.members.map((m) => ({ studentId: m.studentId, taskId: d.draftTasks[m.studentId] || '' }));
               try {
-                await api.dutySave(cls.id, { date: d.date, students });
+                await api.dutySave(cls.id, { students });
                 toast('任务已保存');
                 render();
               } catch (err) {
@@ -2170,11 +2199,28 @@ function renderClasses(main) {
   main.append(card);
 }
 
+const TZ_OFFSETS = (() => {
+  const set = new Set();
+  for (let h = -12; h <= 14; h += 1) set.add(h * 60);
+  [210, 270, 330, 345, 525, 570, -570, 765].forEach((v) => set.add(v));
+  return [...set].sort((a, b) => a - b);
+})();
+
 function renderSettings(main) {
   const settings = state.manage.overview?.settings || state.settings;
   const siteName = h('md-outlined-text-field', { class: 'field', label: '网站名称', value: settings.siteName || '' });
   const subtitle = h('md-outlined-text-field', { class: 'field', label: '副标题', value: settings.subtitle || '' });
   const footer = h('md-outlined-text-field', { class: 'field', label: '页脚文字', value: settings.footer || '' });
+
+  const timezone = h('md-outlined-select', {
+    class: 'field',
+    label: '时区',
+    supportingText: '备忘录在此时区的 0:00 自动归档并清空'
+  });
+  TZ_OFFSETS.forEach((off) =>
+    timezone.append(h('md-select-option', { value: String(off) }, h('div', { slot: 'headline', text: formatUtcOffset(off) })))
+  );
+  timezone.value = String(settings.timezoneOffset ?? 480);
 
   const save = h(
     'md-filled-button',
@@ -2185,7 +2231,8 @@ function renderSettings(main) {
           const data = await api.saveSettings({
             siteName: siteName.value,
             subtitle: subtitle.value,
-            footer: footer.value
+            footer: footer.value,
+            timezoneOffset: Number(timezone.value)
           });
           state.settings = { ...state.settings, ...data.settings };
           toast('设置已保存');
@@ -2207,6 +2254,7 @@ function renderSettings(main) {
       h('div', { class: 'card-head' }, h('md-icon', { text: 'settings' }), h('h3', { text: '系统设置' })),
       h('div', { class: 'form-grid' }, siteName, subtitle),
       h('div', { style: { marginTop: '14px' } }, footer),
+      h('div', { style: { marginTop: '14px' } }, timezone),
       h('div', { class: 'actions', style: { marginTop: '16px' } }, save)
     )
   );

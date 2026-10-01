@@ -86,6 +86,14 @@ export function formatDay(value) {
   return `${y}年${Number(m)}月${Number(d)}日`;
 }
 
+export function formatUtcOffset(minutes) {
+  const sign = Number(minutes) < 0 ? '-' : '+';
+  const abs = Math.abs(Number(minutes) || 0);
+  const h = Math.floor(abs / 60);
+  const m = abs % 60;
+  return `UTC${sign}${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
 const THEME_KEY = 'std_theme';
 
 export function getTheme() {

@@ -20,13 +20,32 @@ export function newId(prefix) {
   return `${prefix}_${crypto.randomBytes(8).toString('hex')}`;
 }
 
-/** Local date key in YYYY-MM-DD form. */
-export function dateKey(date = new Date()) {
+/** Local date key in YYYY-MM-DD form for a given UTC offset (minutes). */
+export function dateKeyAt(offsetMinutes, date = new Date()) {
   const d = date instanceof Date ? date : new Date(date);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
+  const shifted = new Date(d.getTime() + offsetMinutes * 60000);
+  const y = shifted.getUTCFullYear();
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(shifted.getUTCDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+export function normalizeOffset(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return 480;
+  return Math.max(-720, Math.min(840, Math.round(num)));
+}
+
+/* Configured timezone offset in minutes (default UTC+8). Updated on every load. */
+let configuredOffset = 480;
+
+export function getTimezoneOffset() {
+  return configuredOffset;
+}
+
+/** Date key in the configured system timezone. */
+export function dateKey(date = new Date()) {
+  return dateKeyAt(configuredOffset, date);
 }
 
 function defaultDb() {
@@ -36,7 +55,8 @@ function defaultDb() {
     settings: {
       siteName: '班级备忘录',
       subtitle: '每日作业与班级公告',
-      footer: 'Powered by Msyark Studio'
+      footer: 'Powered by Msyark Studio',
+      timezoneOffset: 480
     },
     classes: [],
     users: [],
@@ -45,6 +65,7 @@ function defaultDb() {
     announcements: [],
     dutyPresets: [],
     dutyAssignments: [],
+    dutyRosters: [],
     dutyAttendance: [],
     lastArchiveDate: null,
     createdAt: new Date().toISOString()
@@ -102,8 +123,11 @@ export function loadDb() {
     announcements: Array.isArray(parsed.announcements) ? parsed.announcements : [],
     dutyPresets: Array.isArray(parsed.dutyPresets) ? parsed.dutyPresets : [],
     dutyAssignments: Array.isArray(parsed.dutyAssignments) ? parsed.dutyAssignments : [],
+    dutyRosters: Array.isArray(parsed.dutyRosters) ? parsed.dutyRosters : [],
     dutyAttendance: Array.isArray(parsed.dutyAttendance) ? parsed.dutyAttendance : []
   };
+
+  configuredOffset = normalizeOffset(db.settings.timezoneOffset);
 
   if (archiveIfNeeded(db)) saveDb(db);
   return db;
@@ -162,7 +186,8 @@ export function publicSettings(settings) {
   return {
     siteName: settings.siteName,
     subtitle: settings.subtitle,
-    footer: settings.footer
+    footer: settings.footer,
+    timezoneOffset: normalizeOffset(settings.timezoneOffset)
   };
 }
 
