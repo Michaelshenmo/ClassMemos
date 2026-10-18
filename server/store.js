@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { ALL_PERMISSION_KEYS, DEFAULT_USER_PERMISSIONS } from './permissions.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -56,17 +57,21 @@ function defaultDb() {
       siteName: '班级备忘录',
       subtitle: '每日作业与班级公告',
       footer: 'Powered by Msyark Studio',
-      timezoneOffset: 480
+      timezoneOffset: 480,
+      defaultGroupId: null
     },
     classes: [],
+    groups: [],
     users: [],
     memos: [],
     historyMemos: [],
     announcements: [],
     dutyPresets: [],
+    dutyGroupPresets: [],
     dutyAssignments: [],
     dutyRosters: [],
     dutyAttendance: [],
+    dutySettings: [],
     lastArchiveDate: null,
     createdAt: new Date().toISOString()
   };
@@ -100,6 +105,7 @@ export function loadDb() {
   if (!fs.existsSync(DB_FILE)) {
     const db = defaultDb();
     db.lastArchiveDate = dateKey();
+    migrateLegacyRoles(db);
     saveDb(db);
     return db;
   }
@@ -117,20 +123,126 @@ export function loadDb() {
     ...parsed,
     settings: { ...base.settings, ...(parsed.settings || {}) },
     classes: Array.isArray(parsed.classes) ? parsed.classes : [],
+    groups: Array.isArray(parsed.groups) ? parsed.groups : [],
     users: Array.isArray(parsed.users) ? parsed.users : [],
     memos: Array.isArray(parsed.memos) ? parsed.memos : [],
     historyMemos: Array.isArray(parsed.historyMemos) ? parsed.historyMemos : [],
     announcements: Array.isArray(parsed.announcements) ? parsed.announcements : [],
     dutyPresets: Array.isArray(parsed.dutyPresets) ? parsed.dutyPresets : [],
+    dutyGroupPresets: Array.isArray(parsed.dutyGroupPresets) ? parsed.dutyGroupPresets : [],
     dutyAssignments: Array.isArray(parsed.dutyAssignments) ? parsed.dutyAssignments : [],
     dutyRosters: Array.isArray(parsed.dutyRosters) ? parsed.dutyRosters : [],
-    dutyAttendance: Array.isArray(parsed.dutyAttendance) ? parsed.dutyAttendance : []
+    dutyAttendance: Array.isArray(parsed.dutyAttendance) ? parsed.dutyAttendance : [],
+    dutySettings: Array.isArray(parsed.dutySettings) ? parsed.dutySettings : []
   };
 
   configuredOffset = normalizeOffset(db.settings.timezoneOffset);
 
+  const migrated = migrateLegacyRoles(db);
+  if (migrated) saveDb(db);
   if (archiveIfNeeded(db)) saveDb(db);
   return db;
+}
+
+/** Migrates the old fixed-role database to the group-based model. */
+function migrateLegacyRoles(db) {
+  let changed = false;
+  const now = new Date().toISOString();
+
+  // Ensure the two built-in groups exist.
+  let userGroup = db.groups.find((g) => g.key === 'default') || db.groups.find((g) => g.name === '普通用户');
+  if (!userGroup) {
+    userGroup = {
+      id: newId('grp'),
+      name: '普通用户',
+      icon: 'person',
+      defaultClassIds: [],
+      permissions: [...DEFAULT_USER_PERMISSIONS],
+      builtin: true,
+      key: 'default',
+      createdAt: now,
+      updatedAt: now
+    };
+    db.groups.unshift(userGroup);
+    changed = true;
+  } else {
+    if (!userGroup.builtin) {
+      userGroup.builtin = true;
+      changed = true;
+    }
+    if (userGroup.key !== 'default') {
+      userGroup.key = 'default';
+      changed = true;
+    }
+  }
+
+  let adminGroup = db.groups.find((g) => g.key === 'admin') || db.groups.find((g) => g.name === '管理员');
+  if (!adminGroup) {
+    adminGroup = {
+      id: newId('grp'),
+      name: '管理员',
+      icon: 'admin_panel_settings',
+      defaultClassIds: [],
+      permissions: [...ALL_PERMISSION_KEYS],
+      builtin: true,
+      locked: true,
+      key: 'admin',
+      createdAt: now,
+      updatedAt: now
+    };
+    db.groups.push(adminGroup);
+    changed = true;
+  } else {
+    if (!adminGroup.builtin || !adminGroup.locked || adminGroup.key !== 'admin') {
+      adminGroup.builtin = true;
+      adminGroup.locked = true;
+      adminGroup.key = 'admin';
+      changed = true;
+    }
+    const current = sanitizeSet(adminGroup.permissions);
+    if (current.length !== ALL_PERMISSION_KEYS.length) {
+      adminGroup.permissions = [...ALL_PERMISSION_KEYS];
+      changed = true;
+    }
+  }
+
+  if (!db.settings.defaultGroupId || !db.groups.some((g) => g.id === db.settings.defaultGroupId)) {
+    db.settings.defaultGroupId = userGroup.id;
+    changed = true;
+  }
+
+  for (const user of db.users) {
+    if (user.isRoot === undefined) {
+      user.isRoot = user.role === 'superadmin';
+      changed = true;
+    }
+    if (user.role !== undefined) {
+      delete user.role;
+      changed = true;
+    }
+    if (user.isRoot) {
+      if (user.groupId) {
+        user.groupId = null;
+        changed = true;
+      }
+      if (user.displayName === '主管理员') {
+        user.displayName = '管理员';
+        changed = true;
+      }
+      continue;
+    }
+    if (!user.groupId || !db.groups.some((g) => g.id === user.groupId)) {
+      user.groupId = db.settings.defaultGroupId;
+      changed = true;
+    }
+  }
+
+  return changed;
+}
+
+function sanitizeSet(list) {
+  const source = new Set(Array.isArray(list) ? list : []);
+  return ALL_PERMISSION_KEYS.filter((key) => source.has(key));
 }
 
 export function saveDb(db) {
@@ -168,14 +280,36 @@ export function getSecret() {
 
 /* ------------------------------- Serializers ------------------------------- */
 
-export function safeUser(user) {
+export function safeUser(user, db) {
   if (!user) return null;
+  let group;
+  let effectiveClassIds = [];
+  if (user.isRoot) {
+    const adminGroup = db ? (db.groups || []).find((g) => g.key === 'admin') : null;
+    group = {
+      id: adminGroup ? adminGroup.id : null,
+      name: '管理员',
+      icon: (adminGroup && adminGroup.icon) || 'admin_panel_settings'
+    };
+    effectiveClassIds = db ? db.classes.map((c) => c.id) : [];
+  } else {
+    const found = db ? (db.groups || []).find((g) => g.id === user.groupId) : null;
+    group = found
+      ? { id: found.id, name: found.name, icon: found.icon || 'person' }
+      : { id: null, name: '未分组', icon: 'person' };
+    effectiveClassIds = [
+      ...new Set([...(user.classIds || []), ...((found && found.defaultClassIds) || [])])
+    ];
+  }
   return {
     id: user.id,
     username: user.username,
     displayName: user.displayName || user.username,
-    role: user.role,
+    isRoot: Boolean(user.isRoot),
+    groupId: user.groupId || null,
+    group,
     classIds: Array.isArray(user.classIds) ? user.classIds : [],
+    effectiveClassIds,
     deviceSn: user.deviceSn || '',
     deviceMac: user.deviceMac || '',
     createdAt: user.createdAt
@@ -192,7 +326,12 @@ export function publicSettings(settings) {
 }
 
 export function serializeClass(cls, db) {
-  const memberCount = (db.users || []).filter((u) => (u.classIds || []).includes(cls.id)).length;
+  const memberCount = (db.users || []).filter((u) => {
+    if (u.isRoot) return false;
+    const group = (db.groups || []).find((g) => g.id === u.groupId);
+    const ids = new Set([...(u.classIds || []), ...((group && group.defaultClassIds) || [])]);
+    return ids.has(cls.id);
+  }).length;
   return {
     id: cls.id,
     name: cls.name,
@@ -224,9 +363,11 @@ export function serializeAnnouncement(item, viewerId) {
   return {
     id: item.id,
     classId: item.classId,
+    batchId: item.batchId || null,
     title: item.title,
     content: item.content,
     important: Boolean(item.important),
+    markdown: Boolean(item.markdown),
     read: viewerId ? readBy.includes(viewerId) : false,
     authorId: item.authorId || null,
     authorName: item.authorName || '',

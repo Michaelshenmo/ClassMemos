@@ -9,10 +9,6 @@ import {
   cycleTheme,
   themeIcon,
   getTheme,
-  roleBadge,
-  roleLabel,
-  ROLE_LABELS,
-  ROLE_ICONS,
   formatDate,
   formatDay,
   formatUtcOffset,
@@ -25,13 +21,11 @@ applyStoredTheme();
 
 const app = document.getElementById('app');
 
-const RANK = { user: 0, rep: 1, officer: 2, teacher: 3, admin: 4, superadmin: 5 };
-
 const state = {
   auth: false,
   me: null,
-  permissions: {},
-  assignableRoles: [],
+  perms: new Set(),
+  isRoot: false,
   classes: [],
   currentClassId: localStorage.getItem('std_class') || null,
   view: 'today',
@@ -45,38 +39,50 @@ const state = {
     view: 'display',
     date: '',
     presets: [],
+    groupPresets: [],
+    presetId: '',
     members: [],
     attendance: {},
+    config: {},
     classStudents: [],
     canManage: false,
     editing: false,
     draftSelected: {},
     draftTasks: {},
-    draftAttendance: {}
+    draftAttendance: {},
+    codeTimer: null
   },
   manage: {
     view: 'users',
     classes: [],
+    groups: [],
+    assignableClassIds: [],
+    permissionGroups: [],
+    defaultGroupId: null,
     overview: null,
-    users: { items: [], page: 1, pageSize: 50, total: 0, totalPages: 1, search: '', role: '', classId: '' }
+    users: { items: [], page: 1, pageSize: 50, total: 0, totalPages: 1, search: '', groupId: '', classId: '' }
   },
-  searchTimer: null
+  searchTimer: null,
+  sidebarCollapsed: localStorage.getItem('std_sidebar') === 'collapsed'
 };
 
 /* ------------------------------- Utilities ------------------------------- */
+
+function can(permission) {
+  return state.perms instanceof Set && state.perms.has(permission);
+}
 
 function currentClass() {
   return state.classes.find((c) => c.id === state.currentClassId) || state.classes[0] || null;
 }
 
-function canManageTarget(target) {
-  const me = state.me;
-  if (!me || !target) return false;
-  if (target.role === 'superadmin') return me.id === target.id;
-  if (RANK[me.role] >= RANK.admin) return true;
-  if (me.role === 'teacher') {
-    if (RANK[target.role] > RANK.officer) return false;
-    return (target.classIds || []).some((id) => (me.classIds || []).includes(id));
+function canEditTarget(target) {
+  if (!state.me || !target) return false;
+  if (target.isRoot) return Boolean(state.isRoot) && target.id === state.me.id;
+  if (state.isRoot || can('admin.edit_all_users')) return true;
+  if (can('admin.edit_class_users')) {
+    const mine = new Set(state.me.effectiveClassIds || state.me.classIds || []);
+    return (target.effectiveClassIds || target.classIds || []).some((id) => mine.has(id));
   }
   return false;
 }
@@ -117,6 +123,38 @@ function confirmDialog(message, confirmText = '删除') {
         { slot: 'actions' },
         h('md-text-button', { '@click': () => dlg.close('cancel') }, '取消'),
         h('md-filled-button', { '@click': () => dlg.close('ok') }, confirmText)
+      )
+    );
+    document.body.append(dlg);
+    dlg.addEventListener('closed', () => {
+      resolve(dlg.returnValue === 'ok');
+      dlg.remove();
+    });
+    dlg.show();
+  });
+}
+
+function confirmBatchDelete(title, classNames) {
+  return new Promise((resolve) => {
+    const dlg = h(
+      'md-dialog',
+      {},
+      h('div', { slot: 'headline', text: '请确认' }),
+      h(
+        'div',
+        { slot: 'content', class: 'dialog-form' },
+        h('p', { style: { margin: '0' }, text: `将一并从以下班级删除，确定删除公告「${title}」吗？` }),
+        h(
+          'div',
+          { class: 'batch-delete-classes' },
+          classNames.map((name) => h('span', { class: 'class-chip', text: name }))
+        )
+      ),
+      h(
+        'div',
+        { slot: 'actions' },
+        h('md-text-button', { '@click': () => dlg.close('cancel') }, '取消'),
+        h('md-filled-button', { '@click': () => dlg.close('ok') }, '删除')
       )
     );
     document.body.append(dlg);
@@ -354,8 +392,8 @@ function openProfileDialog() {
       infoRow('学号', me.username),
       infoRow('姓名', me.displayName || '—'),
       infoRow(
-        '权限',
-        h('span', { class: 'profile-role' }, h('md-icon', { text: ROLE_ICONS[me.role] || 'person' }), roleLabel(me.role))
+        '用户组',
+        h('span', { class: 'profile-role' }, h('md-icon', { text: me.group?.icon || 'person' }), me.group?.name || '未分组')
       ),
       infoRow('所在班级', classNodes.length ? h('div', { class: 'profile-classes' }, classNodes) : '未分配'),
       infoRow('设备 SN', me.deviceSn || '—'),
@@ -395,18 +433,251 @@ function classSwitcher() {
       state.history.editingId = null;
       state.editingToday = false;
       state.duty.editing = false;
-      await render();
+      await refreshContent();
       await refreshAnnouncements({ popup: true });
     });
     return select;
   }
   if (cls) {
-    return h('span', { class: 'user-chip' }, h('md-icon', { text: 'class' }), cls.name);
+    return h('span', { class: 'class-pill' }, h('md-icon', { text: 'class' }), cls.name);
   }
   return null;
 }
 
-function appBar() {
+const NAV_MENU = [
+  { kind: 'item', key: 'today', label: '今日备忘录', icon: 'today', perm: 'memo.view_today' },
+  { kind: 'item', key: 'history', label: '历史备忘录', icon: 'history', perm: 'memo.view_history' },
+  { kind: 'item', key: 'announcements', label: '公告', icon: 'campaign' },
+  {
+    kind: 'group',
+    key: 'duty',
+    label: '值日记录',
+    icon: 'cleaning_services',
+    perm: 'duty.view',
+    children: [
+      { key: 'duty', sub: 'display', label: '值日展示', icon: 'visibility' },
+      { key: 'duty', sub: 'settings', label: '值日生设置', icon: 'edit_note', perm: 'duty.edit_today' },
+      { key: 'duty', sub: 'groups', label: '值日组预设', icon: 'groups', perm: 'duty.view_groups' },
+      { key: 'duty', sub: 'presets', label: '任务预设', icon: 'tune', perm: 'duty.edit_task_presets' },
+      { key: 'duty', sub: 'records', label: '考勤记录', icon: 'fact_check', perm: 'duty.view_records' },
+      { key: 'duty', sub: 'config', label: '考勤设置', icon: 'settings', perm: 'duty.edit_settings' },
+      {
+        key: 'duty',
+        sub: 'code',
+        label: '考勤动态码',
+        icon: 'qr_code_2',
+        perm: 'duty.view_code',
+        dynamicOnly: true
+      }
+    ]
+  },
+  {
+    kind: 'group',
+    key: 'manage',
+    label: '管理后台',
+    icon: 'admin_panel_settings',
+    perm: () => canAccessAdminMenu(),
+    children: [
+      { key: 'manage', sub: 'users', label: '用户管理', icon: 'group', perm: 'admin.view_class_users' },
+      { key: 'manage', sub: 'groups', label: '用户组管理', icon: 'workspaces', perm: 'admin.edit_groups_of_all' },
+      { key: 'manage', sub: 'classes', label: '班级管理', icon: 'school', perm: 'admin.view_classes' },
+      { key: 'manage', sub: 'settings', label: '系统设置', icon: 'settings', perm: 'admin.edit_settings' }
+    ]
+  }
+];
+
+function canAccessAdminMenu() {
+  return (
+    can('admin.view_class_users') ||
+    can('admin.view_classes') ||
+    can('admin.edit_settings') ||
+    can('admin.edit_groups_of_all')
+  );
+}
+
+function navEntryAllowed(entry) {
+  if (entry.dynamicOnly && state.duty.config.verifyMode !== 'dynamic') return false;
+  if (!entry.perm) return true;
+  if (typeof entry.perm === 'function') return entry.perm();
+  return can(entry.perm);
+}
+
+function currentSub(key) {
+  if (key === 'duty') return state.duty.view;
+  if (key === 'manage') return state.manage.view;
+  return '';
+}
+
+function pageTitle() {
+  for (const entry of NAV_MENU) {
+    if (entry.kind === 'item' && state.view === entry.key) return entry.label;
+    if (entry.kind === 'group' && state.view === entry.key) {
+      const child = entry.children.find((c) => c.key === entry.key && currentSub(entry.key) === c.sub);
+      return child ? child.label : entry.label;
+    }
+  }
+  return state.settings.siteName || '班级备忘录';
+}
+
+function updateTopBarTitle() {
+  const el = document.getElementById('page-title');
+  if (el) el.textContent = pageTitle();
+}
+
+function navigateTo(view, sub) {
+  state.view = view;
+  if (view === 'duty' && sub) state.duty.view = sub;
+  if (view === 'manage' && sub) state.manage.view = sub;
+  state.editingToday = false;
+  state.history.editingId = null;
+  state.duty.editing = false;
+  refreshSidebarNav();
+  void refreshContent();
+}
+
+function sideItem(entry) {
+  const active = state.view === entry.key;
+  const btn = h(
+    'button',
+    {
+      class: `side-item${active ? ' active' : ''}`,
+      type: 'button',
+      'data-nav': entry.key,
+      '@click': () => navigateTo(entry.key)
+    },
+    h('md-icon', { text: entry.icon }),
+    h('span', { class: 'side-label', text: entry.label })
+  );
+  if (entry.key === 'announcements' && state.unreadCount > 0) {
+    btn.append(h('span', { class: 'red-dot', title: `${state.unreadCount} 条未读公告` }));
+  }
+  return btn;
+}
+
+function sideGroup(entry, children) {
+  const activeGroup = state.view === entry.key;
+
+  const toggle = h(
+    'button',
+    {
+      class: `side-item${activeGroup ? ' active' : ''}`,
+      type: 'button',
+      'data-group-toggle': entry.key,
+      '@click': () => {
+        if (state.view === entry.key) return;
+        const first = children[0];
+        navigateTo(first.key, first.sub);
+      }
+    },
+    h('md-icon', { text: entry.icon }),
+    h('span', { class: 'side-label', text: entry.label }),
+    h('md-icon', { class: 'side-chevron', text: 'expand_more' })
+  );
+
+  const inner = h('div', { class: 'side-sub-inner' });
+  children.forEach((child) => {
+    const active = state.view === child.key && currentSub(child.key) === child.sub;
+    inner.append(
+      h(
+        'button',
+        {
+          class: `side-sub-item${active ? ' active' : ''}`,
+          type: 'button',
+          'data-nav': `${child.key}:${child.sub}`,
+          '@click': () => navigateTo(child.key, child.sub)
+        },
+        h('md-icon', { text: child.icon }),
+        h('span', { class: 'side-label', text: child.label })
+      )
+    );
+  });
+
+  return h(
+    'div',
+    { class: `side-group${activeGroup ? ' open' : ''}`, 'data-group': entry.key },
+    toggle,
+    h('div', { class: 'side-sub' }, inner)
+  );
+}
+
+function buildSideNavItems() {
+  const nodes = [];
+  for (const entry of NAV_MENU) {
+    if (!navEntryAllowed(entry)) continue;
+    if (entry.kind === 'item') {
+      nodes.push(sideItem(entry));
+    } else {
+      const children = entry.children.filter(navEntryAllowed);
+      if (children.length) nodes.push(sideGroup(entry, children));
+    }
+  }
+  return nodes;
+}
+
+function navSignature() {
+  const parts = [];
+  for (const entry of NAV_MENU) {
+    if (!navEntryAllowed(entry)) continue;
+    if (entry.kind === 'item') {
+      parts.push(`i:${entry.key}`);
+    } else {
+      const kids = entry.children.filter(navEntryAllowed).map((c) => `${c.key}:${c.sub}`);
+      parts.push(`g:${entry.key}[${kids.join(',')}]`);
+    }
+  }
+  return parts.join('|');
+}
+
+function refreshSidebarNav() {
+  const nav = document.querySelector('.sidebar .side-nav');
+  if (nav) {
+    const signature = navSignature();
+    if (nav.dataset.signature !== signature) {
+      nav.replaceChildren(...buildSideNavItems());
+      nav.dataset.signature = signature;
+    } else {
+      nav.querySelectorAll('.side-group').forEach((groupEl) => {
+        const key = groupEl.dataset.group;
+        const active = state.view === key;
+        groupEl.classList.toggle('open', active);
+        const toggle = groupEl.querySelector('.side-item');
+        if (toggle) toggle.classList.toggle('active', active);
+      });
+      nav.querySelectorAll('.side-item[data-nav]').forEach((btn) => {
+        btn.classList.toggle('active', state.view === btn.dataset.nav);
+      });
+      nav.querySelectorAll('.side-sub-item').forEach((btn) => {
+        const [key, sub] = btn.dataset.nav.split(':');
+        btn.classList.toggle('active', state.view === key && currentSub(key) === sub);
+      });
+      const ann = nav.querySelector('.side-item[data-nav="announcements"]');
+      if (ann) {
+        ann.querySelector('.red-dot')?.remove();
+        if (state.unreadCount > 0) {
+          ann.append(h('span', { class: 'red-dot', title: `${state.unreadCount} 条未读公告` }));
+        }
+      }
+    }
+  }
+  const brandTitle = document.querySelector('.sidebar .brand-title');
+  if (brandTitle) brandTitle.textContent = state.settings.siteName || '班级备忘录';
+  const brandSub = document.querySelector('.sidebar .brand-subtitle');
+  if (brandSub) brandSub.textContent = state.settings.subtitle || '';
+}
+
+function toggleSidebar(button) {
+  state.sidebarCollapsed = !state.sidebarCollapsed;
+  localStorage.setItem('std_sidebar', state.sidebarCollapsed ? 'collapsed' : 'expanded');
+  const aside = document.querySelector('.sidebar');
+  if (aside) aside.classList.toggle('collapsed', state.sidebarCollapsed);
+  if (button) {
+    button.title = state.sidebarCollapsed ? '展开侧边栏' : '折叠侧边栏';
+    const icon = button.querySelector('md-icon');
+    if (icon) icon.textContent = state.sidebarCollapsed ? 'chevron_right' : 'chevron_left';
+  }
+}
+
+function sidebarFooter() {
   const themeButton = h(
     'md-icon-button',
     {
@@ -417,20 +688,6 @@ function appBar() {
       }
     },
     h('md-icon', { text: themeIcon(getTheme()) })
-  );
-
-  const logout = h(
-    'md-outlined-button',
-    {
-      '@click': async () => {
-        await api.logout().catch(() => {});
-        state.auth = false;
-        state.me = null;
-        renderLogin();
-      }
-    },
-    h('md-icon', { slot: 'icon', text: 'logout' }),
-    '退出'
   );
 
   const me = state.me;
@@ -449,16 +706,48 @@ function appBar() {
         }
       }
     },
-    h('md-icon', { text: ROLE_ICONS[me.role] || 'person' }),
-    `${me.displayName || me.username}`
+    h('md-icon', { text: me.group?.icon || 'person' }),
+    h('span', { class: 'user-name', text: `${me.displayName || me.username}` })
+  );
+
+  const logout = h(
+    'md-icon-button',
+    {
+      title: '退出登录',
+      '@click': async () => {
+        await api.logout().catch(() => {});
+        state.auth = false;
+        state.me = null;
+        renderLogin();
+      }
+    },
+    h('md-icon', { text: 'logout' })
+  );
+
+  return h('div', { class: 'sidebar-footer' }, themeButton, userChip, logout);
+}
+
+function sidebar() {
+  const collapsed = state.sidebarCollapsed;
+  const nav = h('nav', { class: 'side-nav' }, buildSideNavItems());
+  nav.dataset.signature = navSignature();
+
+  const toggle = h(
+    'md-icon-button',
+    {
+      class: 'sidebar-toggle',
+      title: collapsed ? '展开侧边栏' : '折叠侧边栏',
+      '@click': (e) => toggleSidebar(e.currentTarget)
+    },
+    h('md-icon', { text: collapsed ? 'chevron_right' : 'chevron_left' })
   );
 
   return h(
-    'header',
-    { class: 'app-bar' },
+    'aside',
+    { class: `sidebar${collapsed ? ' collapsed' : ''}` },
     h(
       'div',
-      { class: 'container app-bar-inner' },
+      { class: 'sidebar-top' },
       h(
         'div',
         { class: 'brand' },
@@ -470,59 +759,30 @@ function appBar() {
           h('p', { class: 'brand-subtitle', text: state.settings.subtitle || '' })
         )
       ),
-      h('div', { class: 'spacer' }),
-      classSwitcher(),
-      themeButton,
-      userChip,
-      logout
-    )
+      toggle
+    ),
+    nav,
+    sidebarFooter()
   );
 }
 
-function navItem(view, icon, label) {
-  const item = h(
-    'button',
-    {
-      class: `nav-item${state.view === view ? ' active' : ''}`,
-      type: 'button',
-      'data-nav': view,
-      '@click': () => {
-        if (state.view === view) return;
-        state.view = view;
-        state.editingToday = false;
-        state.history.editingId = null;
-        render();
-      }
-    },
-    h('md-icon', { text: icon }),
-    label
+function topBar() {
+  return h(
+    'div',
+    { class: 'top-bar' },
+    h('h2', { id: 'page-title', text: pageTitle() }),
+    h('div', { class: 'spacer' }),
+    classSwitcher()
   );
-  if (view === 'announcements' && state.unreadCount > 0) {
-    item.append(h('span', { class: 'red-dot', title: `${state.unreadCount} 条未读公告` }));
-  }
-  return item;
 }
 
 function updateUnreadDot() {
-  const btn = document.querySelector('[data-nav="announcements"]');
+  const btn = document.querySelector('.side-item[data-nav="announcements"]');
   if (!btn) return;
   btn.querySelector('.red-dot')?.remove();
   if (state.unreadCount > 0) {
     btn.append(h('span', { class: 'red-dot', title: `${state.unreadCount} 条未读公告` }));
   }
-}
-
-function navBar() {
-  const items = [
-    navItem('today', 'today', '今日备忘录'),
-    navItem('history', 'history', '历史备忘录'),
-    navItem('announcements', 'campaign', '班级公告'),
-    navItem('duty', 'cleaning_services', '值日记录')
-  ];
-  if (state.permissions.canManageUsers) {
-    items.push(navItem('manage', 'admin_panel_settings', '管理后台'));
-  }
-  return h('nav', { class: 'app-nav' }, items);
 }
 
 function footerEl() {
@@ -661,7 +921,7 @@ async function renderToday(main) {
   }
   state.today = data;
   const memo = data.memo;
-  const canEdit = state.permissions.canEditMemo;
+  const canEdit = can('memo.edit_today');
 
   const header = h(
     'div',
@@ -675,7 +935,7 @@ async function renderToday(main) {
           {
             '@click': () => {
               state.editingToday = true;
-              render();
+              refreshContent();
             }
           },
           h('md-icon', { slot: 'icon', text: memo ? 'edit' : 'add' }),
@@ -694,14 +954,14 @@ async function renderToday(main) {
             const result = await api.saveMemo(cls.id, payload);
             toast(result && result.memo ? '今日备忘录已保存' : '今日备忘录已删除');
             state.editingToday = false;
-            render();
+            refreshContent();
           } catch (err) {
             handleError(err);
           }
         },
         onCancel: () => {
           state.editingToday = false;
-          render();
+          refreshContent();
         }
       })
     );
@@ -724,95 +984,116 @@ async function renderToday(main) {
 }
 
 function historyRow(memo) {
-  const expanded = state.history.expanded.has(memo.id);
-  const editing = state.history.editingId === memo.id;
   const cls = currentClass();
+  const expanded = state.history.expanded.has(memo.id);
 
-  const head = h(
-    'div',
-    {
-      class: 'history-head',
-      '@click': () => {
-        if (expanded) state.history.expanded.delete(memo.id);
-        else state.history.expanded.add(memo.id);
-        if (!expanded && state.history.editingId === memo.id) state.history.editingId = null;
-        render();
-      }
-    },
-    h('md-icon', { text: expanded ? 'expand_more' : 'chevron_right' }),
-    h('md-icon', { text: 'event_note' }),
-    h('span', { class: 'history-date', text: formatDay(memo.date) }),
-    h('span', { class: 'count-pill', text: `${(memo.items || []).length} 项作业` })
-  );
+  const chevron = h('md-icon', { text: expanded ? 'expand_more' : 'chevron_right' });
+  const countPill = h('span', { class: 'count-pill', text: `${(memo.items || []).length} 项作业` });
 
-  const row = h('div', { class: 'history-row' }, head);
+  const body = h('div', { class: `history-body${expanded ? '' : ' hidden'}` });
 
-  if (expanded) {
-    const body = h('div', { class: 'history-body' });
-    if (editing) {
+  function renderBody() {
+    body.replaceChildren();
+    if (state.history.editingId === memo.id) {
       body.append(
         memoEditor(memo, {
           onSave: async (payload) => {
             try {
-              await api.updateHistory(cls.id, memo.id, payload);
+              const res = await api.updateHistory(cls.id, memo.id, payload);
+              if (res && res.memo) {
+                memo.items = res.memo.items;
+                memo.note = res.memo.note;
+                memo.updatedAt = res.memo.updatedAt;
+              }
               toast('历史备忘录已更新');
               state.history.editingId = null;
-              render();
+              countPill.textContent = `${(memo.items || []).length} 项作业`;
+              renderBody();
             } catch (err) {
               handleError(err);
             }
           },
           onCancel: () => {
             state.history.editingId = null;
-            render();
+            renderBody();
           }
         })
       );
-    } else {
-      body.append(renderMemoContent(memo));
-      const actions = h('div', { class: 'editor-actions', style: { marginTop: '14px' } });
-      if (state.permissions.canEditMemo) {
-        actions.append(
-          h(
-            'md-outlined-button',
-            {
-              '@click': () => {
-                state.history.editingId = memo.id;
-                render();
-              }
-            },
-            h('md-icon', { slot: 'icon', text: 'edit' }),
-            '修改'
-          )
-        );
-      }
-      if (RANK[state.me.role] >= RANK.admin) {
-        actions.append(
-          h(
-            'md-text-button',
-            {
-              '@click': async () => {
-                const ok = await confirmDialog(`确定删除 ${formatDay(memo.date)} 的历史备忘录吗？`);
-                if (!ok) return;
-                try {
-                  await api.deleteHistory(cls.id, memo.id);
-                  toast('已删除');
-                  render();
-                } catch (err) {
-                  handleError(err);
-                }
-              }
-            },
-            h('md-icon', { slot: 'icon', text: 'delete' }),
-            '删除'
-          )
-        );
-      }
-      if (actions.childNodes.length) body.append(actions);
+      return;
     }
-    row.append(body);
+
+    body.append(renderMemoContent(memo));
+    const actions = h('div', { class: 'editor-actions', style: { marginTop: '14px' } });
+    if (can('memo.edit_history')) {
+      actions.append(
+        h(
+          'md-outlined-button',
+          {
+            '@click': () => {
+              state.history.editingId = memo.id;
+              renderBody();
+            }
+          },
+          h('md-icon', { slot: 'icon', text: 'edit' }),
+          '修改'
+        )
+      );
+    }
+    if (can('memo.delete_history')) {
+      actions.append(
+        h(
+          'md-text-button',
+          {
+            '@click': async () => {
+              const ok = await confirmDialog(`确定删除 ${formatDay(memo.date)} 的历史备忘录吗？`);
+              if (!ok) return;
+              try {
+                await api.deleteHistory(cls.id, memo.id);
+                toast('已删除');
+                state.history.items = state.history.items.filter((m) => m.id !== memo.id);
+                state.history.total = Math.max(0, state.history.total - 1);
+                row.remove();
+                if (!state.history.items.length) refreshContent();
+              } catch (err) {
+                handleError(err);
+              }
+            }
+          },
+          h('md-icon', { slot: 'icon', text: 'delete' }),
+          '删除'
+        )
+      );
+    }
+    if (actions.childNodes.length) body.append(actions);
   }
 
+  const head = h(
+    'div',
+    {
+      class: 'history-head',
+      '@click': () => {
+        const open = !body.classList.contains('hidden');
+        if (open) {
+          body.classList.add('hidden');
+          state.history.expanded.delete(memo.id);
+          if (state.history.editingId === memo.id) state.history.editingId = null;
+          chevron.textContent = 'chevron_right';
+        } else {
+          body.classList.remove('hidden');
+          state.history.expanded.add(memo.id);
+          chevron.textContent = 'expand_more';
+          renderBody();
+        }
+      }
+    },
+    chevron,
+    h('md-icon', { text: 'event_note' }),
+    h('span', { class: 'history-date', text: formatDay(memo.date) }),
+    countPill
+  );
+
+  const row = h('div', { class: 'history-row' }, head, body);
+  if (expanded) renderBody();
   return row;
 }
 
@@ -849,7 +1130,7 @@ async function renderHistory(main) {
         state.history.to = to.value;
         state.history.page = 1;
         state.history.expanded = new Set();
-        render();
+        refreshContent();
       }
     },
     h('md-icon', { slot: 'icon', text: 'filter_alt' }),
@@ -862,7 +1143,7 @@ async function renderHistory(main) {
         state.history.from = '';
         state.history.to = '';
         state.history.page = 1;
-        render();
+        refreshContent();
       }
     },
     '重置'
@@ -883,7 +1164,7 @@ async function renderHistory(main) {
     card.append(pagination(hstate.page, totalPages, (page) => {
       state.history.page = page;
       state.history.expanded = new Set();
-      render();
+      refreshContent();
     }));
   }
 
@@ -910,45 +1191,153 @@ function pagination(page, totalPages, onChange) {
   );
 }
 
+function renderAnnouncementContent(item, extraClass = '') {
+  const className = extraClass.trim();
+  if (item.markdown) {
+    return h('div', { class: `markdown ${className}`.trim(), html: renderMarkdown(item.content) });
+  }
+  return h('div', { class: `announcement-text ${className}`.trim(), text: item.content });
+}
+
 function announcementDialog(existing) {
-  const cls = currentClass();
-  formDialog({
-    title: existing ? '编辑公告' : '发布班级公告',
-    fields: [
-      { key: 'title', label: '公告标题', value: existing ? existing.title : '', required: true },
-      {
-        key: 'content',
-        label: '公告内容（支持 Markdown / HTML）',
-        type: 'textarea',
-        rows: 6,
-        value: existing ? existing.content : '',
-        supportingText: '支持 Markdown 语法与 HTML 标签'
-      },
-      {
-        key: 'important',
-        label: '设为重要公告',
-        type: 'switch',
-        value: existing ? Boolean(existing.important) : false,
-        supportingText: '重要公告会在用户进入系统时弹出提醒'
-      }
-    ],
-    submitText: existing ? '保存' : '发布',
-    onSubmit: async (values) => {
-      if (!values.title.trim() || !values.content.trim()) {
-        toast('标题和内容不能为空', true);
-        return;
-      }
-      try {
-        const payload = { title: values.title, content: values.content, important: values.important };
-        if (existing) await api.updateAnnouncement(existing.id, payload);
-        else await api.createAnnouncement(cls.id, payload);
-        toast(existing ? '公告已更新' : '公告已发布');
-        render();
-      } catch (err) {
-        handleError(err);
-      }
-    }
+  const isEdit = Boolean(existing);
+  const canMarkdown = can('announce.markdown');
+  const canImportant = can('announce.important');
+
+  const title = h('md-outlined-text-field', {
+    class: 'field',
+    label: '公告标题',
+    value: isEdit ? existing.title : '',
+    required: true
   });
+  const content = h('md-outlined-text-field', {
+    class: 'field',
+    label: canMarkdown ? '公告内容（支持 Markdown / HTML）' : '公告内容',
+    type: 'textarea',
+    rows: 6,
+    value: isEdit ? existing.content : '',
+    supportingText: canMarkdown ? '支持 Markdown 语法与 HTML 标签' : '将以纯文本形式显示'
+  });
+  const importantSwitch = canImportant
+    ? h('md-switch', { selected: isEdit ? Boolean(existing.important) : false })
+    : null;
+
+  // Class selection (only when publishing and the user has more than one class).
+  const showClasses = !isEdit && state.classes.length > 1;
+  const selectedClasses = new Set();
+  let classList = null;
+  if (showClasses) {
+    const cur = currentClass();
+    if (cur) selectedClasses.add(cur.id);
+
+    const selectAll = h('md-checkbox', {});
+    const boxes = [];
+    const list = h('div', { class: 'checkbox-list announcement-class-list' });
+    const refresh = () => {
+      const total = state.classes.length;
+      const count = state.classes.filter((c) => selectedClasses.has(c.id)).length;
+      selectAll.checked = total > 0 && count === total;
+      selectAll.indeterminate = count > 0 && count < total;
+    };
+    selectAll.addEventListener('change', () => {
+      const value = selectAll.checked;
+      state.classes.forEach((c) => {
+        if (value) selectedClasses.add(c.id);
+        else selectedClasses.delete(c.id);
+      });
+      boxes.forEach((b) => {
+        b.cb.checked = value;
+      });
+      refresh();
+    });
+    state.classes.forEach((c) => {
+      const cb = h('md-checkbox', { checked: selectedClasses.has(c.id) });
+      cb.addEventListener('change', () => {
+        if (cb.checked) selectedClasses.add(c.id);
+        else selectedClasses.delete(c.id);
+        refresh();
+      });
+      boxes.push({ cb });
+      list.append(h('label', {}, cb, h('span', { text: c.name })));
+    });
+    refresh();
+    classList = h(
+      'div',
+      {},
+      h('div', { class: 'muted', text: '发送到班级' }),
+      h('div', { class: 'duty-select-all' }, h('label', {}, selectAll, h('span', { text: '全选' }))),
+      list
+    );
+  }
+
+  const errorText = h('p', { class: 'error-text' });
+  const save = h(
+    'md-filled-button',
+    {
+      '@click': async () => {
+        errorText.textContent = '';
+        if (!title.value.trim() || !content.value.trim()) {
+          errorText.textContent = '标题和内容不能为空';
+          return;
+        }
+        const payload = { title: title.value, content: content.value };
+        if (canImportant) payload.important = Boolean(importantSwitch.selected);
+
+        if (isEdit) {
+          try {
+            await api.updateAnnouncement(existing.id, payload);
+            toast('公告已更新');
+            dlg.close('ok');
+            refreshContent();
+          } catch (err) {
+            errorText.textContent = err.message || '保存失败';
+          }
+          return;
+        }
+
+        const classIds = showClasses ? [...selectedClasses] : state.classes.map((c) => c.id);
+        if (!classIds.length) {
+          errorText.textContent = '请选择至少一个班级';
+          return;
+        }
+        payload.classIds = classIds;
+        save.disabled = true;
+        try {
+          const res = await api.createAnnouncements(payload);
+          toast(`公告已发布到 ${res.count || classIds.length} 个班级`);
+          dlg.close('ok');
+          refreshContent();
+        } catch (err) {
+          errorText.textContent = err.message || '发布失败';
+          save.disabled = false;
+        }
+      }
+    },
+    isEdit ? '保存' : '发布'
+  );
+
+  const contentEl = h(
+    'div',
+    { slot: 'content', class: 'dialog-form announcement-dialog-form' },
+    title,
+    content,
+    importantSwitch
+      ? h('label', { class: 'switch-field' }, h('span', { class: 'switch-label', text: '设为重要公告' }), importantSwitch)
+      : null,
+    classList,
+    errorText
+  );
+
+  const dlg = h(
+    'md-dialog',
+    {},
+    h('div', { slot: 'headline', text: isEdit ? '编辑公告' : '发布公告' }),
+    contentEl,
+    h('div', { slot: 'actions' }, h('md-text-button', { '@click': () => dlg.close('cancel') }, '取消'), save)
+  );
+  document.body.append(dlg);
+  dlg.addEventListener('closed', () => dlg.remove());
+  dlg.show();
 }
 
 function markAnnouncementRead(item) {
@@ -976,7 +1365,7 @@ function openAnnouncementDialog(item) {
         { slot: 'content', class: 'announcement-dialog' },
         h('h3', { class: 'announcement-dialog-title', text: item.title }),
         h('div', { class: 'announcement-meta', text: `${item.authorName || '未知'} · ${formatDate(item.createdAt)}` }),
-        h('div', { class: 'markdown', html: renderMarkdown(item.content) })
+        renderAnnouncementContent(item)
       ),
       h('div', { slot: 'actions' }, h('md-filled-button', { '@click': () => dlg.close('ok') }, '我知道了'))
     );
@@ -1030,9 +1419,9 @@ async function renderAnnouncements(main) {
     'div',
     { class: 'card-head' },
     h('md-icon', { text: 'campaign' }),
-    h('h3', { text: `${cls.name} · 班级公告` }),
+    h('h3', { text: `${cls.name} · 公告` }),
     h('div', { class: 'spacer' }),
-    state.permissions.canManageAnnouncements
+    can('announce.publish')
       ? h(
           'md-filled-button',
           { '@click': () => announcementDialog(null) },
@@ -1041,7 +1430,6 @@ async function renderAnnouncements(main) {
         )
       : null
   );
-
   const card = h('section', { class: 'card' }, head);
 
   if (!state.announcements.length) {
@@ -1049,7 +1437,7 @@ async function renderAnnouncements(main) {
   } else {
     state.announcements.forEach((item) => {
       const actions = h('div', { class: 'editor-actions' });
-      if (state.permissions.canManageAnnouncements) {
+      if (can('announce.publish')) {
         actions.append(
           h(
             'md-icon-button',
@@ -1061,27 +1449,39 @@ async function renderAnnouncements(main) {
               }
             },
             h('md-icon', { text: 'edit' })
-          ),
-          h(
-            'md-icon-button',
-            {
-              title: '删除',
-              '@click': async (e) => {
-                e.stopPropagation();
-                const ok = await confirmDialog(`确定删除公告「${item.title}」吗？`);
-                if (!ok) return;
-                try {
-                  await api.deleteAnnouncement(item.id);
-                  toast('已删除');
-                  render();
-                } catch (err) {
-                  handleError(err);
-                }
-              }
-            },
-            h('md-icon', { text: 'delete' })
           )
         );
+        const canDelete = item.authorId === state.me.id || can('announce.delete_others');
+        if (canDelete) {
+          actions.append(
+            h(
+              'md-icon-button',
+              {
+                title: '删除',
+                '@click': async (e) => {
+                  e.stopPropagation();
+                  try {
+                    const info = await api.announcementSiblings(item.id);
+                    const siblings = (info && info.items) || [];
+                    let ok;
+                    if (siblings.length > 1) {
+                      ok = await confirmBatchDelete(item.title, siblings.map((s) => s.className).filter(Boolean));
+                    } else {
+                      ok = await confirmDialog(`确定删除公告「${item.title}」吗？`);
+                    }
+                    if (!ok) return;
+                    const res = await api.deleteAnnouncement(item.id);
+                    toast(res && res.deleted > 1 ? `已从 ${res.deleted} 个班级删除` : '已删除');
+                    refreshContent();
+                  } catch (err) {
+                    handleError(err);
+                  }
+                }
+              },
+              h('md-icon', { text: 'delete' })
+            )
+          );
+        }
       }
       card.append(
         h(
@@ -1090,7 +1490,7 @@ async function renderAnnouncements(main) {
             class: `announcement${item.read ? '' : ' unread'}`,
             '@click': async () => {
               await openAnnouncementDialog(item);
-              render();
+              refreshContent();
             }
           },
           h(
@@ -1101,10 +1501,7 @@ async function renderAnnouncements(main) {
             item.read ? null : h('span', { class: 'unread-badge', text: '未读' }),
             actions
           ),
-          h('div', {
-            class: 'announcement-body markdown announcement-preview',
-            html: renderMarkdown(item.content)
-          }),
+          renderAnnouncementContent(item, 'announcement-body announcement-preview'),
           h('div', {
             class: 'announcement-meta',
             text: `${item.authorName || '未知'} · ${formatDate(item.createdAt)}${
@@ -1120,24 +1517,6 @@ async function renderAnnouncements(main) {
 }
 
 /* ------------------------------- Duty record ------------------------------- */
-
-function dutyTab(view, icon, label) {
-  return h(
-    'button',
-    {
-      class: `nav-item${state.duty.view === view ? ' active' : ''}`,
-      type: 'button',
-      '@click': () => {
-        if (state.duty.view === view) return;
-        state.duty.view = view;
-        state.duty.editing = false;
-        render();
-      }
-    },
-    h('md-icon', { text: icon }),
-    label
-  );
-}
 
 async function renderDuty(main) {
   const cls = currentClass();
@@ -1157,8 +1536,11 @@ async function renderDuty(main) {
   const d = state.duty;
   d.date = data.date;
   d.presets = data.presets || [];
+  d.groupPresets = data.groupPresets || [];
+  d.presetId = data.presetId || '';
   d.members = data.members || [];
   d.attendance = data.attendance || {};
+  d.config = data.config || {};
   d.classStudents = data.classStudents || [];
   d.canManage = Boolean(data.canManage);
 
@@ -1172,18 +1554,23 @@ async function renderDuty(main) {
   });
   if (!d.canManage && d.view !== 'display') d.view = 'display';
 
-  const tabs = [dutyTab('display', 'visibility', '值日展示')];
-  if (d.canManage) {
-    tabs.push(dutyTab('settings', 'edit_note', '值日生设置'));
-    tabs.push(dutyTab('presets', 'tune', '任务预设'));
-    tabs.push(dutyTab('records', 'fact_check', '考勤记录'));
-  }
-  main.append(h('div', { class: 'app-nav' }, tabs));
+  // Fall back if the persisted sub-view is no longer permitted.
+  const allowedViews = new Set(['display']);
+  if (can('duty.edit_today')) allowedViews.add('settings');
+  if (can('duty.view_groups')) allowedViews.add('groups');
+  if (can('duty.edit_task_presets')) allowedViews.add('presets');
+  if (can('duty.view_records')) allowedViews.add('records');
+  if (can('duty.edit_settings')) allowedViews.add('config');
+  if (can('duty.view_code') && d.config.verifyMode === 'dynamic') allowedViews.add('code');
+  if (!allowedViews.has(d.view)) d.view = 'display';
 
   if (d.view === 'display') renderDutyDisplay(main);
   else if (d.view === 'settings') renderDutySettings(main);
+  else if (d.view === 'groups') await renderDutyGroups(main);
   else if (d.view === 'presets') renderDutyPresets(main);
   else if (d.view === 'records') await renderDutyRecords(main);
+  else if (d.view === 'config') await renderDutyConfig(main);
+  else if (d.view === 'code') await renderDutyCode(main);
 }
 
 function attendanceDirty() {
@@ -1193,29 +1580,71 @@ function attendanceDirty() {
 
 function updateAttendButton() {
   const btn = document.querySelector('.duty-attend-btn');
-  if (btn) btn.disabled = !attendanceDirty();
+  if (!btn) return;
+  const d = state.duty;
+  const restricted = Boolean(d.config.restrictTime) && !d.config.inTimeWindow;
+  btn.disabled = restricted || !attendanceDirty();
 }
 
 function openAttendanceDialog() {
   const cls = currentClass();
   const d = state.duty;
+  const mode = d.config.verifyMode || 'none';
+  const canSelf = can('duty.attend_self');
+  const canOthers = can('duty.attend_others');
+  const records = d.members
+    .filter((m) => (m.studentId === state.me.id ? canSelf : canOthers))
+    .map((m) => ({
+      studentId: m.studentId,
+      qualified: Boolean(d.draftAttendance[m.studentId])
+    }));
+
+  const submit = async (credentials) => {
+    await api.dutyAttendance(cls.id, { date: d.date, ...credentials, records });
+    toast('考勤已保存');
+    refreshContent();
+  };
+
+  if (mode === 'none') {
+    submit({}).catch((err) => handleError(err));
+    return;
+  }
+
+  if (mode === 'dynamic') {
+    formDialog({
+      title: '校验动态码',
+      fields: [{ key: 'code', label: '请输入 6 位动态码', supportingText: '动态码每 30 秒刷新一次' }],
+      submitText: '确认考勤',
+      onSubmit: async (values) => {
+        try {
+          await submit({ code: String(values.code || '').trim() });
+        } catch (err) {
+          handleError(err);
+        }
+      }
+    });
+    return;
+  }
+
+  const isLogin = mode === 'login';
   formDialog({
-    title: '校验登录密码',
-    fields: [{ key: 'password', label: '请输入你的登录密码', type: 'password', required: true }],
+    title: isLogin ? '校验登录密码' : '校验统一密码',
+    fields: [
+      {
+        key: 'password',
+        label: isLogin ? '请输入你的登录密码' : '请输入统一密码',
+        type: 'password',
+        required: true
+      }
+    ],
     submitText: '确认考勤',
     onSubmit: async (values) => {
       if (!values.password) {
         toast('请输入密码', true);
         return;
       }
-      const records = d.members.map((m) => ({
-        studentId: m.studentId,
-        qualified: Boolean(d.draftAttendance[m.studentId])
-      }));
       try {
-        await api.dutyAttendance(cls.id, { date: d.date, password: values.password, records });
-        toast('考勤已保存');
-        render();
+        await submit({ password: values.password });
       } catch (err) {
         handleError(err);
       }
@@ -1249,11 +1678,20 @@ function renderDutyDisplay(main) {
     return;
   }
 
+  const canSelf = can('duty.attend_self');
+  const canOthers = can('duty.attend_others');
+  const showAttendance = canSelf || canOthers;
+
   const list = h('div', { class: 'duty-list' });
   d.members.forEach((m) => {
     const row = h('div', { class: 'duty-row' });
-    if (d.canManage) {
-      const cb = h('md-checkbox', { checked: Boolean(d.draftAttendance[m.studentId]) });
+    if (showAttendance) {
+      const isSelf = m.studentId === state.me.id;
+      const editable = isSelf ? canSelf : canOthers;
+      const cb = h('md-checkbox', {
+        checked: Boolean(d.draftAttendance[m.studentId]),
+        disabled: !editable
+      });
       cb.addEventListener('change', () => {
         d.draftAttendance[m.studentId] = cb.checked;
         updateAttendButton();
@@ -1273,7 +1711,7 @@ function renderDutyDisplay(main) {
   });
   card.append(list);
 
-  if (d.canManage) {
+  if (showAttendance) {
     const button = h(
       'md-filled-button',
       { class: 'duty-attend-btn', disabled: true, '@click': () => openAttendanceDialog() },
@@ -1282,6 +1720,14 @@ function renderDutyDisplay(main) {
     );
     card.append(h('div', { class: 'editor-actions', style: { marginTop: '18px' } }, button));
     updateAttendButton();
+    if (d.config.restrictTime && !d.config.inTimeWindow) {
+      card.append(
+        h('p', {
+          class: 'muted',
+          text: `当前不在允许打卡时段（${d.config.startTime}–${d.config.endTime}）`
+        })
+      );
+    }
   }
 
   main.append(card);
@@ -1304,7 +1750,7 @@ function renderDutySettings(main) {
           {
             '@click': () => {
               d.editing = true;
-              render();
+              refreshContent();
             }
           },
           h('md-icon', { slot: 'icon', text: 'edit' }),
@@ -1313,6 +1759,29 @@ function renderDutySettings(main) {
   );
 
   const card = h('section', { class: 'card' }, head);
+
+  if (!d.editing) {
+    const groupSelect = h('md-outlined-select', {
+      label: '值日组'
+    });
+    groupSelect.append(h('md-select-option', { value: '' }, h('div', { slot: 'headline', text: '自定义' })));
+    d.groupPresets.forEach((g) =>
+      groupSelect.append(h('md-select-option', { value: g.id }, h('div', { slot: 'headline', text: g.name })))
+    );
+    groupSelect.value = d.presetId || '';
+    groupSelect.addEventListener('change', async () => {
+      const value = groupSelect.value;
+      const students = value ? [] : d.members.map((m) => ({ studentId: m.studentId, taskId: m.taskId }));
+      try {
+        await api.dutySave(cls.id, { presetId: value, students });
+        toast(value ? '已应用值日组' : '已切换为自定义');
+        refreshContent();
+      } catch (err) {
+        handleError(err);
+      }
+    });
+    card.append(h('div', { class: 'duty-group-select' }, groupSelect));
+  }
 
   if (d.editing) {
     card.append(h('p', { class: 'muted', text: '在班级名单中勾选今日值日生，确定后返回任务设置。' }));
@@ -1369,7 +1838,7 @@ function renderDutySettings(main) {
                 await api.dutySave(cls.id, { students });
                 d.editing = false;
                 toast('值日生已更新');
-                render();
+                refreshContent();
               } catch (err) {
                 handleError(err);
               }
@@ -1383,7 +1852,7 @@ function renderDutySettings(main) {
           {
             '@click': () => {
               d.editing = false;
-              render();
+              refreshContent();
             }
           },
           '取消'
@@ -1431,7 +1900,7 @@ function renderDutySettings(main) {
               try {
                 await api.dutySave(cls.id, { students });
                 toast('任务已保存');
-                render();
+                refreshContent();
               } catch (err) {
                 handleError(err);
               }
@@ -1445,6 +1914,236 @@ function renderDutySettings(main) {
   }
 
   main.append(card);
+}
+
+function openGroupPresetDialog(existing) {
+  const cls = currentClass();
+  const d = state.duty;
+
+  const name = h('md-outlined-text-field', {
+    label: '值日组名称',
+    value: existing ? existing.name : '',
+    required: true
+  });
+  const errorText = h('p', { class: 'error-text' });
+
+  const selected = {};
+  const tasks = {};
+  (existing?.members || []).forEach((m) => {
+    selected[m.studentId] = true;
+    tasks[m.studentId] = m.taskId || '';
+  });
+
+  const rows = h('div', { class: 'group-member-list' });
+  if (!d.classStudents.length) rows.append(h('span', { class: 'muted', text: '班级暂无学生。' }));
+  d.classStudents.forEach((s) => {
+    const cb = h('md-checkbox', { checked: Boolean(selected[s.id]) });
+    const select = h('md-outlined-select', { label: '任务' });
+    select.append(h('md-select-option', { value: '' }, h('div', { slot: 'headline', text: '未分配' })));
+    d.presets.forEach((p) =>
+      select.append(h('md-select-option', { value: p.id }, h('div', { slot: 'headline', text: p.name })))
+    );
+    select.value = tasks[s.id] || '';
+    select.disabled = !selected[s.id];
+    cb.addEventListener('change', () => {
+      selected[s.id] = cb.checked;
+      select.disabled = !cb.checked;
+    });
+    select.addEventListener('change', () => {
+      tasks[s.id] = select.value;
+    });
+    rows.append(
+      h(
+        'div',
+        { class: 'group-member-row' },
+        cb,
+        h('span', { class: 'group-member-name', text: `${s.name || s.username}（${s.username}）` }),
+        select
+      )
+    );
+  });
+
+  const save = h(
+    'md-filled-button',
+    {
+      '@click': async () => {
+        errorText.textContent = '';
+        const groupName = name.value.trim();
+        if (!groupName) {
+          errorText.textContent = '请输入值日组名称';
+          return;
+        }
+        const students = d.classStudents
+          .filter((s) => selected[s.id])
+          .map((s) => ({ studentId: s.id, taskId: tasks[s.id] || '' }));
+        if (!students.length) {
+          errorText.textContent = '请至少选择一名成员';
+          return;
+        }
+        save.disabled = true;
+        try {
+          if (existing) await api.dutyUpdateGroup(cls.id, existing.id, { name: groupName, students });
+          else await api.dutyCreateGroup(cls.id, { name: groupName, students });
+          toast(existing ? '值日组已更新' : '值日组已添加');
+          dlg.close('ok');
+          refreshContent();
+        } catch (err) {
+          errorText.textContent = err.message || '保存失败';
+          save.disabled = false;
+        }
+      }
+    },
+    h('md-icon', { slot: 'icon', text: 'save' }),
+    '保存'
+  );
+
+  const dlg = h(
+    'md-dialog',
+    {},
+    h('div', { slot: 'headline', text: existing ? '编辑值日组' : '新增值日组' }),
+    h(
+      'div',
+      { slot: 'content', class: 'dialog-form group-dialog' },
+      name,
+      h('div', { class: 'muted', text: '选择成员并为其分配任务（任务可留空）' }),
+      rows,
+      errorText
+    ),
+    h('div', { slot: 'actions' }, h('md-text-button', { '@click': () => dlg.close('cancel') }, '取消'), save)
+  );
+  document.body.append(dlg);
+  dlg.addEventListener('closed', () => dlg.remove());
+  dlg.show();
+}
+
+async function renderDutyGroups(main) {
+  const cls = currentClass();
+  const canEdit = can('duty.edit_groups');
+  let data;
+  try {
+    data = await api.dutyGroups(cls.id);
+  } catch (err) {
+    handleError(err);
+    return;
+  }
+  const groups = data.groups || [];
+
+  const add = canEdit
+    ? h(
+        'md-filled-button',
+        { '@click': () => openGroupPresetDialog(null) },
+        h('md-icon', { slot: 'icon', text: 'group_add' }),
+        '新增值日组'
+      )
+    : null;
+
+  const card = h(
+    'section',
+    { class: 'card' },
+    h('div', { class: 'card-head' }, h('md-icon', { text: 'groups' }), h('h3', { text: '值日组预设' }), h('div', { class: 'spacer' }), add)
+  );
+
+  if (!groups.length) {
+    card.append(emptyState('groups', canEdit ? '还没有值日组，点击右上角新增。' : '暂无值日组。'));
+  } else {
+    const listEl = h('div', { class: 'sortable-list' });
+    const rows = [];
+    groups.forEach((g) => {
+      const summary = g.members.map((m) => `${m.name}${m.taskName ? `（${m.taskName}）` : ''}`).join('、') || '无成员';
+      const children = [
+        h('md-icon', { class: 'drag-handle', text: 'drag_indicator' }),
+        h('md-icon', { text: 'groups' }),
+        h(
+          'div',
+          { class: 'book-row-info' },
+          h('div', { class: 'book-row-title', text: g.name }),
+          h('div', { class: 'book-row-sub', text: summary })
+        )
+      ];
+      if (canEdit) {
+        children.push(
+          h('md-icon-button', { title: '编辑', '@click': () => openGroupPresetDialog(g) }, h('md-icon', { text: 'edit' })),
+          h(
+            'md-icon-button',
+            {
+              title: '删除',
+              '@click': async () => {
+                const ok = await confirmDialog(`确定删除值日组「${g.name}」吗？`);
+                if (!ok) return;
+                try {
+                  await api.dutyDeleteGroup(cls.id, g.id);
+                  toast('已删除');
+                  refreshContent();
+                } catch (err) {
+                  handleError(err);
+                }
+              }
+            },
+            h('md-icon', { text: 'delete' })
+          )
+        );
+      }
+      const row = h('div', { class: 'book-row' }, children);
+      row.dataset.id = g.id;
+      rows.push(row);
+      listEl.append(row);
+    });
+    card.append(listEl);
+    if (canEdit) {
+      makeSortable(listEl, rows, async (ids) => {
+        try {
+          await api.dutyReorderGroups(cls.id, ids);
+          refreshContent();
+        } catch (err) {
+          handleError(err);
+        }
+      });
+    }
+  }
+
+  main.append(card);
+}
+
+function makeSortable(listEl, rows, onReorder) {
+  let dragIndex = null;
+  const clearOver = () => listEl.querySelectorAll('.drag-over').forEach((n) => n.classList.remove('drag-over'));
+  rows.forEach((row, index) => {
+    row.draggable = true;
+    row.classList.add('sortable-row');
+    row.addEventListener('dragstart', (e) => {
+      dragIndex = index;
+      row.classList.add('dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        try {
+          e.dataTransfer.setData('text/plain', String(index));
+        } catch {
+          /* ignore */
+        }
+      }
+    });
+    row.addEventListener('dragend', () => {
+      row.classList.remove('dragging');
+      dragIndex = null;
+      clearOver();
+    });
+    row.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      row.classList.add('drag-over');
+    });
+    row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
+    row.addEventListener('drop', (e) => {
+      e.preventDefault();
+      row.classList.remove('drag-over');
+      const from = dragIndex;
+      if (from === null || from === index) return;
+      const reordered = [...rows];
+      const [moved] = reordered.splice(from, 1);
+      reordered.splice(index, 0, moved);
+      onReorder(reordered.map((r) => r.dataset.id));
+    });
+  });
 }
 
 function renderDutyPresets(main) {
@@ -1464,7 +2163,7 @@ function renderDutyPresets(main) {
         try {
           await api.dutyCreatePreset(cls.id, { name });
           toast('预设已添加');
-          render();
+          refreshContent();
         } catch (err) {
           handleError(err);
         }
@@ -1484,33 +2183,46 @@ function renderDutyPresets(main) {
   if (!d.presets.length) {
     card.append(emptyState('tune', '暂无任务预设。'));
   } else {
+    const listEl = h('div', { class: 'sortable-list' });
+    const rows = [];
     d.presets.forEach((p) => {
-      card.append(
+      const row = h(
+        'div',
+        { class: 'book-row' },
+        h('md-icon', { class: 'drag-handle', text: 'drag_indicator' }),
+        h('md-icon', { text: 'label' }),
+        h('div', { class: 'book-row-info' }, h('div', { class: 'book-row-title', text: p.name })),
         h(
-          'div',
-          { class: 'book-row' },
-          h('md-icon', { text: 'label' }),
-          h('div', { class: 'book-row-info' }, h('div', { class: 'book-row-title', text: p.name })),
-          h(
-            'md-icon-button',
-            {
-              title: '删除',
-              '@click': async () => {
-                const ok = await confirmDialog(`确定删除预设「${p.name}」吗？`);
-                if (!ok) return;
-                try {
-                  await api.dutyDeletePreset(cls.id, p.id);
-                  toast('已删除');
-                  render();
-                } catch (err) {
-                  handleError(err);
-                }
+          'md-icon-button',
+          {
+            title: '删除',
+            '@click': async () => {
+              const ok = await confirmDialog(`确定删除预设「${p.name}」吗？`);
+              if (!ok) return;
+              try {
+                await api.dutyDeletePreset(cls.id, p.id);
+                toast('已删除');
+                refreshContent();
+              } catch (err) {
+                handleError(err);
               }
-            },
-            h('md-icon', { text: 'delete' })
-          )
+            }
+          },
+          h('md-icon', { text: 'delete' })
         )
       );
+      row.dataset.id = p.id;
+      rows.push(row);
+      listEl.append(row);
+    });
+    card.append(listEl);
+    makeSortable(listEl, rows, async (ids) => {
+      try {
+        await api.dutyReorderPresets(cls.id, ids);
+        refreshContent();
+      } catch (err) {
+        handleError(err);
+      }
     });
   }
 
@@ -1543,7 +2255,7 @@ function openDutyRecordDialog(entry) {
       try {
         await api.dutyUpdateRecord(cls.id, entry.id, { qualified: Boolean(sw.selected) });
         toast('已保存');
-        render();
+        refreshContent();
       } catch (err) {
         handleError(err);
       }
@@ -1564,22 +2276,26 @@ async function renderDutyRecords(main) {
   }
   const groups = data.groups || [];
 
-  const exportBtn = h(
-    'md-filled-tonal-button',
-    {
-      '@click': async () => {
-        try {
-          const blob = await api.dutyExport(cls.id);
-          downloadBlob(`duty-${cls.name}-${new Date().toISOString().slice(0, 10)}.xlsx`, blob);
-          toast('已导出考勤记录');
-        } catch (err) {
-          handleError(err);
-        }
-      }
-    },
-    h('md-icon', { slot: 'icon', text: 'download' }),
-    '导出 XLSX'
-  );
+  const canExport = can('duty.export_records');
+  const canEditRecords = can('duty.edit_records');
+  const exportBtn = canExport
+    ? h(
+        'md-filled-tonal-button',
+        {
+          '@click': async () => {
+            try {
+              const blob = await api.dutyExport(cls.id);
+              downloadBlob(`duty-${cls.name}-${new Date().toISOString().slice(0, 10)}.xlsx`, blob);
+              toast('已导出考勤记录');
+            } catch (err) {
+              handleError(err);
+            }
+          }
+        },
+        h('md-icon', { slot: 'icon', text: 'download' }),
+        '导出 XLSX'
+      )
+    : null;
 
   const card = h(
     'section',
@@ -1591,40 +2307,31 @@ async function renderDutyRecords(main) {
     card.append(emptyState('fact_check', '暂无考勤记录。'));
   } else {
     groups.forEach((group) => {
-      const table = h(
-        'table',
-        { class: 'user-table' },
-        h(
-          'thead',
-          {},
-          h(
-            'tr',
-            {},
-            h('th', { text: '学号' }),
-            h('th', { text: '姓名' }),
-            h('th', { text: '任务' }),
-            h('th', { text: '达标' }),
-            h('th', { text: '操作' })
-          )
-        )
-      );
+      const headCells = [
+        h('th', { text: '学号' }),
+        h('th', { text: '姓名' }),
+        h('th', { text: '任务' }),
+        h('th', { text: '达标' })
+      ];
+      if (canEditRecords) headCells.push(h('th', { text: '操作' }));
+      const table = h('table', { class: 'user-table' }, h('thead', {}, h('tr', {}, headCells)));
       const tbody = h('tbody', {});
       group.entries.forEach((entry) => {
-        tbody.append(
+        const cells = [
+          h('td', { text: entry.username }),
+          h('td', { text: entry.studentName || '—' }),
+          h('td', { text: entry.taskName || '—' }),
           h(
-            'tr',
+            'td',
             {},
-            h('td', { text: entry.username }),
-            h('td', { text: entry.studentName || '—' }),
-            h('td', { text: entry.taskName || '—' }),
-            h(
-              'td',
-              {},
-              h('span', {
-                class: `status-chip ${entry.qualified ? 'status-available' : 'status-unavailable'}`,
-                text: entry.qualified ? '达标' : '未达标'
-              })
-            ),
+            h('span', {
+              class: `status-chip ${entry.qualified ? 'status-available' : 'status-unavailable'}`,
+              text: entry.qualified ? '达标' : '未达标'
+            })
+          )
+        ];
+        if (canEditRecords) {
+          cells.push(
             h(
               'td',
               {},
@@ -1642,7 +2349,7 @@ async function renderDutyRecords(main) {
                       try {
                         await api.dutyDeleteRecord(cls.id, entry.id);
                         toast('已删除');
-                        render();
+                        refreshContent();
                       } catch (err) {
                         handleError(err);
                       }
@@ -1652,8 +2359,9 @@ async function renderDutyRecords(main) {
                 )
               )
             )
-          )
-        );
+          );
+        }
+        tbody.append(h('tr', {}, cells));
       });
       table.append(tbody);
       card.append(h('div', { class: 'duty-record-group' }, h('h4', { text: formatDay(group.date) }), h('div', { class: 'table-wrap' }, table)));
@@ -1663,10 +2371,194 @@ async function renderDutyRecords(main) {
   main.append(card);
 }
 
+async function renderDutyConfig(main) {
+  const cls = currentClass();
+  let data;
+  try {
+    data = await api.dutySettings(cls.id);
+  } catch (err) {
+    handleError(err);
+    return;
+  }
+  const settings = data.settings || {};
+
+  const modeSelect = h('md-outlined-select', { label: '验证方式', style: { minWidth: '220px' } });
+  const modes = [
+    { value: 'none', label: '无' },
+    { value: 'dynamic', label: '动态码' },
+    { value: 'login', label: '登录密码' },
+    { value: 'custom', label: '自定义统一密码' }
+  ];
+  modes.forEach((m) =>
+    modeSelect.append(h('md-select-option', { value: m.value }, h('div', { slot: 'headline', text: m.label })))
+  );
+  modeSelect.value = settings.verifyMode || 'none';
+
+  const customPw = h('md-outlined-text-field', {
+    class: 'field',
+    label: settings.hasCustomPassword ? '统一密码（留空则不修改）' : '统一密码',
+    type: 'password',
+    supportingText: '至少 6 个字符'
+  });
+  const customWrap = h('div', { class: settings.verifyMode === 'custom' ? '' : 'hidden' }, customPw);
+
+  const restrictSwitch = h('md-switch', { selected: Boolean(settings.restrictTime) });
+  const startTime = h('md-outlined-text-field', {
+    class: 'field',
+    label: '开始时间',
+    type: 'time',
+    value: settings.startTime || '08:00'
+  });
+  const endTime = h('md-outlined-text-field', {
+    class: 'field',
+    label: '结束时间',
+    type: 'time',
+    value: settings.endTime || '18:00'
+  });
+  const timeWrap = h(
+    'div',
+    { class: settings.restrictTime ? 'form-grid' : 'form-grid hidden' },
+    startTime,
+    endTime
+  );
+
+  modeSelect.addEventListener('change', () => {
+    customWrap.classList.toggle('hidden', modeSelect.value !== 'custom');
+  });
+  restrictSwitch.addEventListener('change', () => {
+    timeWrap.classList.toggle('hidden', !restrictSwitch.selected);
+  });
+
+  const errorText = h('p', { class: 'error-text' });
+  const save = h(
+    'md-filled-button',
+    {
+      '@click': async () => {
+        errorText.textContent = '';
+        const mode = modeSelect.value;
+        const payload = {
+          verifyMode: mode,
+          restrictTime: Boolean(restrictSwitch.selected),
+          startTime: startTime.value,
+          endTime: endTime.value
+        };
+        if (mode === 'custom') {
+          if (!settings.hasCustomPassword && !customPw.value) {
+            errorText.textContent = '请设置统一密码';
+            return;
+          }
+          if (customPw.value && customPw.value.length < 6) {
+            errorText.textContent = '统一密码至少需要 6 个字符';
+            return;
+          }
+          if (customPw.value) payload.customPassword = customPw.value;
+        }
+        if (restrictSwitch.selected && (!startTime.value || !endTime.value)) {
+          errorText.textContent = '请选择允许打卡的时间段';
+          return;
+        }
+        save.disabled = true;
+        try {
+          await api.dutySaveSettings(cls.id, payload);
+          toast('考勤设置已保存');
+          refreshContent();
+        } catch (err) {
+          errorText.textContent = err.message || '保存失败';
+          save.disabled = false;
+        }
+      }
+    },
+    h('md-icon', { slot: 'icon', text: 'save' }),
+    '保存设置'
+  );
+
+  const card = h(
+    'section',
+    { class: 'card' },
+    h('div', { class: 'card-head' }, h('md-icon', { text: 'settings' }), h('h3', { text: '考勤设置' })),
+    h(
+      'div',
+      { class: 'duty-config-form' },
+      h('div', { class: 'duty-config-row' }, h('span', { class: 'duty-config-label', text: '验证方式' }), modeSelect),
+      customWrap,
+      h(
+        'div',
+        { class: 'duty-config-row' },
+        h('span', { class: 'duty-config-label', text: '限制打卡时段' }),
+        restrictSwitch
+      ),
+      timeWrap,
+      errorText,
+      h('div', { class: 'actions', style: { marginTop: '16px' } }, save)
+    )
+  );
+  main.append(card);
+}
+
+async function renderDutyCode(main) {
+  const cls = currentClass();
+  const d = state.duty;
+  if (d.config.verifyMode !== 'dynamic') {
+    main.append(emptyState('qr_code_2', '请先在考勤设置中选择「动态码」。'));
+    return;
+  }
+
+  let data;
+  try {
+    data = await api.dutyCode(cls.id);
+  } catch (err) {
+    handleError(err);
+    return;
+  }
+
+  const skew = data.serverTime - Date.now();
+  const total = (data.windowSeconds || 30) * 1000;
+  const radius = 54;
+  const circumference = 2 * Math.PI * radius;
+
+  const codeText = h('div', { class: 'duty-code-value', text: data.code });
+  const secondsText = h('div', { class: 'duty-code-seconds' });
+  const dial = h('div', { class: 'duty-code-dial' });
+  dial.innerHTML = `<svg class="duty-code-svg" viewBox="0 0 120 120"><circle class="duty-code-bg" cx="60" cy="60" r="${radius}"></circle><circle class="duty-code-ring" cx="60" cy="60" r="${radius}"></circle></svg>`;
+  const ring = dial.querySelector('.duty-code-ring');
+  ring.style.strokeDasharray = String(circumference);
+  dial.append(h('div', { class: 'duty-code-center' }, codeText, secondsText));
+
+  main.append(
+    h(
+      'section',
+      { class: 'card' },
+      h('div', { class: 'card-head' }, h('md-icon', { text: 'qr_code_2' }), h('h3', { text: '考勤动态码' })),
+      h('p', { class: 'muted', text: '将该动态码提供给考勤人员，每 30 秒自动刷新。' }),
+      dial
+    )
+  );
+
+  const expiresAt = data.expiresAt;
+  const tick = () => {
+    const remaining = expiresAt - (Date.now() + skew);
+    if (remaining <= 0) {
+      if (state.duty.codeTimer) {
+        clearInterval(state.duty.codeTimer);
+        state.duty.codeTimer = null;
+      }
+      refreshContent();
+      return;
+    }
+    const fraction = Math.max(0, Math.min(1, remaining / total));
+    ring.style.strokeDashoffset = String(circumference * (1 - fraction));
+    secondsText.textContent = `${Math.ceil(remaining / 1000)} 秒后刷新`;
+  };
+  tick();
+  state.duty.codeTimer = setInterval(tick, 250);
+}
+
 /* ------------------------------- Manage ------------------------------- */
 
 async function renderManage(main) {
-  if (!state.permissions.canManageUsers) {
+  const adminAccess =
+    can('admin.view_class_users') || can('admin.view_classes') || can('admin.edit_settings') || can('admin.edit_groups_of_all');
+  if (!adminAccess) {
     main.append(emptyState('lock', '你没有权限访问管理后台。'));
     return;
   }
@@ -1679,61 +2571,28 @@ async function renderManage(main) {
     return;
   }
   state.manage.overview = overview;
-  state.manage.classes = overview.classes;
-  state.permissions = { ...state.permissions, ...overview.permissions };
-  state.assignableRoles = overview.assignableRoles;
-
-  if (state.manage.view === 'classes' && !overview.permissions.canManageClasses) state.manage.view = 'users';
-  if (state.manage.view === 'settings' && !overview.permissions.canManageSettings) state.manage.view = 'users';
-
-  const tabs = [h(
-    'button',
-    {
-      class: `nav-item${state.manage.view === 'users' ? ' active' : ''}`,
-      '@click': () => {
-        state.manage.view = 'users';
-        render();
-      }
-    },
-    h('md-icon', { text: 'group' }),
-    '用户管理'
-  )];
-  if (overview.permissions.canManageClasses) {
-    tabs.push(
-      h(
-        'button',
-        {
-          class: `nav-item${state.manage.view === 'classes' ? ' active' : ''}`,
-          '@click': () => {
-            state.manage.view = 'classes';
-            render();
-          }
-        },
-        h('md-icon', { text: 'school' }),
-        '班级管理'
-      )
-    );
-  }
-  if (overview.permissions.canManageSettings) {
-    tabs.push(
-      h(
-        'button',
-        {
-          class: `nav-item${state.manage.view === 'settings' ? ' active' : ''}`,
-          '@click': () => {
-            state.manage.view = 'settings';
-            render();
-          }
-        },
-        h('md-icon', { text: 'settings' }),
-        '系统设置'
-      )
-    );
+  state.manage.classes = overview.classes || [];
+  state.manage.groups = overview.groups || [];
+  state.manage.assignableClassIds = overview.assignableClassIds || [];
+  state.manage.permissionGroups = overview.permissionGroups || [];
+  state.manage.defaultGroupId = overview.defaultGroupId || null;
+  state.isRoot = Boolean(overview.isRoot);
+  if (Array.isArray(overview.permissions)) {
+    state.perms = new Set([...state.perms, ...overview.permissions]);
   }
 
-  main.append(h('div', { class: 'app-nav' }, tabs));
+  const allowed = {
+    users: can('admin.view_class_users'),
+    groups: can('admin.edit_groups_of_all'),
+    classes: can('admin.view_classes'),
+    settings: can('admin.edit_settings')
+  };
+  if (!allowed[state.manage.view]) {
+    state.manage.view = ['users', 'groups', 'classes', 'settings'].find((v) => allowed[v]) || 'users';
+  }
 
   if (state.manage.view === 'users') await renderUsers(main);
+  else if (state.manage.view === 'groups') await renderGroups(main);
   else if (state.manage.view === 'classes') renderClasses(main);
   else renderSettings(main);
 }
@@ -1742,7 +2601,7 @@ async function exportUsersCsv() {
   try {
     const data = await api.exportUsers({
       search: state.manage.users.search,
-      role: state.manage.users.role,
+      groupId: state.manage.users.groupId,
       classId: state.manage.users.classId
     });
     const csv = (data && data.raw) || '';
@@ -1776,7 +2635,7 @@ async function importUsersCsv(file, onDone) {
     toast('CSV 必须包含「学号」「姓名」「密码」三列', true);
     return;
   }
-  const iRole = idx(['权限']);
+  const iRole = idx(['用户组', '权限']);
   const iClass = idx(['班级']);
   const iSn = idx(['设备SN', 'SN', '设备sn']);
   const iMac = idx(['设备Mac', '设备MAC', 'Mac']);
@@ -1787,7 +2646,7 @@ async function importUsersCsv(file, onDone) {
       username: (r[iUser] || '').trim(),
       displayName: (r[iName] || '').trim(),
       password: (r[iPass] || '').trim(),
-      role: iRole >= 0 ? (r[iRole] || '').trim() : '',
+      group: iRole >= 0 ? (r[iRole] || '').trim() : '',
       classes: iClass >= 0 ? (r[iClass] || '').trim() : '',
       deviceSn: iSn >= 0 ? (r[iSn] || '').trim() : '',
       deviceMac: iMac >= 0 ? (r[iMac] || '').trim() : ''
@@ -1815,6 +2674,7 @@ async function importUsersCsv(file, onDone) {
 
 async function renderUsers(main) {
   const u = state.manage.users;
+  const canEditUsers = can('admin.edit_class_users') || can('admin.edit_all_users');
 
   const search = h('md-outlined-text-field', {
     label: '搜索学号 / 姓名',
@@ -1822,15 +2682,15 @@ async function renderUsers(main) {
     style: { minWidth: '220px' }
   });
 
-  const roleSelect = h('md-outlined-select', { label: '权限筛选' });
-  roleSelect.append(h('md-select-option', { value: '' }, h('div', { slot: 'headline', text: '全部权限' })));
-  (state.manage.overview?.assignableRoles || []).concat('superadmin').forEach((role) => {
-    if (!ROLE_LABELS[role]) return;
-    roleSelect.append(h('md-select-option', { value: role }, h('div', { slot: 'headline', text: ROLE_LABELS[role] })));
-  });
-  roleSelect.value = u.role;
-  roleSelect.addEventListener('change', () => {
-    state.manage.users.role = roleSelect.value;
+  const groups = state.manage.groups || [];
+  const groupSelect = h('md-outlined-select', { label: '用户组筛选' });
+  groupSelect.append(h('md-select-option', { value: '' }, h('div', { slot: 'headline', text: '全部用户组' })));
+  groups.forEach((g) =>
+    groupSelect.append(h('md-select-option', { value: g.id }, h('div', { slot: 'headline', text: g.name })))
+  );
+  groupSelect.value = u.groupId || '';
+  groupSelect.addEventListener('change', () => {
+    state.manage.users.groupId = groupSelect.value;
     state.manage.users.page = 1;
     refresh();
   });
@@ -1863,18 +2723,22 @@ async function renderUsers(main) {
     if (file) await importUsersCsv(file, refresh);
   });
 
-  const addButton = h(
-    'md-filled-button',
-    { '@click': () => openUserDialog(null, refresh) },
-    h('md-icon', { slot: 'icon', text: 'person_add' }),
-    '添加用户'
-  );
-  const importButton = h(
-    'md-outlined-button',
-    { '@click': () => fileInput.click() },
-    h('md-icon', { slot: 'icon', text: 'upload_file' }),
-    '导入'
-  );
+  const addButton = canEditUsers
+    ? h(
+        'md-filled-button',
+        { '@click': () => openUserDialog(null, refresh) },
+        h('md-icon', { slot: 'icon', text: 'person_add' }),
+        '添加用户'
+      )
+    : null;
+  const importButton = canEditUsers
+    ? h(
+        'md-outlined-button',
+        { '@click': () => fileInput.click() },
+        h('md-icon', { slot: 'icon', text: 'upload_file' }),
+        '导入'
+      )
+    : null;
   const exportButton = h(
     'md-outlined-button',
     { '@click': () => exportUsersCsv() },
@@ -1896,7 +2760,7 @@ async function renderUsers(main) {
       h('div', { class: 'spacer' }),
       h('div', { class: 'actions' }, importButton, exportButton, addButton, fileInput)
     ),
-    h('div', { class: 'filter-bar' }, search, roleSelect, classSelect),
+    h('div', { class: 'filter-bar' }, search, groups.length ? groupSelect : null, classSelect),
     tableHost
   );
   main.append(card);
@@ -1909,7 +2773,7 @@ async function renderUsers(main) {
         page: state.manage.users.page,
         pageSize: state.manage.users.pageSize,
         search: state.manage.users.search,
-        role: state.manage.users.role,
+        groupId: state.manage.users.groupId,
         classId: state.manage.users.classId
       });
     } catch (err) {
@@ -1921,6 +2785,27 @@ async function renderUsers(main) {
     renderTable();
   }
 
+  function applyUserSaved(saved) {
+    if (!saved) {
+      refresh();
+      return;
+    }
+    const filtered =
+      state.manage.users.search || state.manage.users.groupId || state.manage.users.classId;
+    if (filtered) {
+      refresh();
+      return;
+    }
+    const index = state.manage.users.items.findIndex((u) => u.id === saved.id);
+    if (index === -1) {
+      refresh();
+      return;
+    }
+    state.manage.users.items[index] = saved;
+    if (saved.id === state.me.id) state.me = saved;
+    renderTable();
+  }
+
   function renderTable() {
     tableHost.replaceChildren();
     if (!state.manage.users.items.length) {
@@ -1928,31 +2813,32 @@ async function renderUsers(main) {
       return;
     }
 
-    const isAdmin = RANK[state.me.role] >= RANK.admin;
+    const showDevices = state.isRoot || can('admin.edit_all_users');
     const headerCells = [
       h('th', { text: '学号' }),
       h('th', { text: '姓名' }),
-      h('th', { text: '权限' }),
+      h('th', { text: '用户组' }),
       h('th', { text: '所在班级' })
     ];
-    if (isAdmin) headerCells.push(h('th', { text: '设备 SN / MAC' }));
-    headerCells.push(h('th', { text: '创建时间' }), h('th', { text: '操作' }));
+    if (showDevices) headerCells.push(h('th', { text: '设备 SN / MAC' }));
+    headerCells.push(h('th', { text: '创建时间' }));
+    if (canEditUsers) headerCells.push(h('th', { text: '操作' }));
 
     const table = h('table', { class: 'user-table' }, h('thead', {}, h('tr', {}, headerCells)));
     const tbody = h('tbody', {});
     for (const user of state.manage.users.items) {
-      const manageable = canManageTarget(user);
-      const classNames = (user.classIds || [])
+      const manageable = canEditTarget(user);
+      const classNames = (user.effectiveClassIds || user.classIds || [])
         .map((id) => state.manage.classes.find((c) => c.id === id))
         .filter(Boolean)
         .map((c) => h('span', { class: 'class-chip', text: c.name }));
       const actions = h('div', { class: 'actions' });
       if (manageable) {
         actions.append(
-          h('md-icon-button', { title: '编辑', '@click': () => openUserDialog(user, refresh) }, h('md-icon', { text: 'edit' }))
+          h('md-icon-button', { title: '编辑', '@click': () => openUserDialog(user, applyUserSaved) }, h('md-icon', { text: 'edit' }))
         );
       }
-      if (RANK[state.me.role] >= RANK.admin && user.role !== 'superadmin' && user.id !== state.me.id) {
+      if (manageable && !user.isRoot && user.id !== state.me.id) {
         actions.append(
           h(
             'md-icon-button',
@@ -1964,7 +2850,12 @@ async function renderUsers(main) {
                 try {
                   await api.deleteUser(user.id);
                   toast('已删除');
-                  refresh();
+                  const index = state.manage.users.items.findIndex((u) => u.id === user.id);
+                  if (index !== -1) state.manage.users.items.splice(index, 1);
+                  state.manage.users.total = Math.max(0, state.manage.users.total - 1);
+                  title.textContent = `用户列表（共 ${state.manage.users.total} 人）`;
+                  if (!state.manage.users.items.length) refresh();
+                  else renderTable();
                 } catch (err) {
                   handleError(err);
                 }
@@ -1977,10 +2868,19 @@ async function renderUsers(main) {
       const cells = [
         h('td', { text: user.username }),
         h('td', { text: user.displayName || '—' }),
-        h('td', {}, roleBadge(user.role)),
+        h(
+          'td',
+          {},
+          h(
+            'span',
+            { class: 'user-group-cell' },
+            h('md-icon', { text: user.group?.icon || 'person' }),
+            user.group?.name || '未分组'
+          )
+        ),
         h('td', {}, classNames.length ? classNames : h('span', { class: 'muted', text: '未分配' }))
       ];
-      if (isAdmin) {
+      if (showDevices) {
         cells.push(
           h('td', {
             class: 'muted device-cell',
@@ -1988,7 +2888,8 @@ async function renderUsers(main) {
           })
         );
       }
-      cells.push(h('td', { class: 'muted', text: formatDate(user.createdAt) }), h('td', {}, actions));
+      cells.push(h('td', { class: 'muted', text: formatDate(user.createdAt) }));
+      if (canEditUsers) cells.push(h('td', {}, actions));
       tbody.append(h('tr', {}, cells));
     }
     table.append(tbody);
@@ -2004,100 +2905,477 @@ async function renderUsers(main) {
   await refresh();
 }
 
-function openUserDialog(user, onDone = () => render()) {
-  const isEdit = Boolean(user);
-  const isSuperTarget = isEdit && user.role === 'superadmin';
-  const isAdmin = RANK[state.me.role] >= RANK.admin;
-  const roleOptions = (state.assignableRoles || []).map((role) => ({ value: role, label: ROLE_LABELS[role] }));
-  const classOptions = state.manage.classes.map((c) => ({ value: c.id, label: c.name }));
+function classChecklist(options, initialSelected, initialLocked) {
+  const selected = new Set(initialSelected || []);
+  const wrap = h('div', { class: 'checkbox-list' });
+  let boxes = [];
 
-  const fields = [
-    { key: 'username', label: '学号', value: isEdit ? user.username : '', required: true, supportingText: '至少 3 个字符' },
-    { key: 'displayName', label: '姓名', value: isEdit ? user.displayName || '' : '' },
-    {
-      key: 'password',
-      label: isEdit ? '重置密码（留空则不修改）' : '密码',
-      type: 'password',
-      value: '',
-      required: !isEdit,
-      supportingText: '至少 6 个字符'
+  function build(lockedIds) {
+    const locked = new Set(lockedIds || []);
+    wrap.replaceChildren();
+    boxes = [];
+    if (!options.length) {
+      wrap.append(h('span', { class: 'muted', text: '暂无可选班级' }));
+      return;
     }
-  ];
-  if (!isSuperTarget) {
-    fields.push({ key: 'role', label: '权限等级', type: 'select', value: isEdit ? user.role : 'user', options: roleOptions });
-  }
-  fields.push({ key: 'classIds', label: '所在班级（可多选）', type: 'checklist', value: isEdit ? user.classIds : [], options: classOptions });
-  if (isAdmin) {
-    fields.push({ key: 'deviceSn', label: '设备 SN（可选）', value: isEdit ? user.deviceSn || '' : '' });
-    fields.push({ key: 'deviceMac', label: '设备 MAC（可选）', value: isEdit ? user.deviceMac || '' : '' });
+    for (const opt of options) {
+      const isLocked = locked.has(opt.value);
+      const cb = h('md-checkbox', { checked: isLocked || selected.has(opt.value), disabled: isLocked });
+      cb.addEventListener('change', () => {
+        if (cb.checked) selected.add(opt.value);
+        else selected.delete(opt.value);
+      });
+      boxes.push({ value: opt.value, cb });
+      wrap.append(h('label', {}, cb, h('span', { text: opt.label })));
+    }
   }
 
-  formDialog({
-    title: isEdit ? `编辑用户：${user.displayName || user.username}` : '添加用户',
-    fields,
-    submitText: isEdit ? '保存' : '创建',
-    onSubmit: async (values) => {
-      if (!values.username || values.username.trim().length < 3) {
-        toast('学号至少需要 3 个字符', true);
-        return;
-      }
-      if (!isEdit && (!values.password || values.password.length < 6)) {
-        toast('密码至少需要 6 个字符', true);
-        return;
-      }
-      if (values.password && values.password.length < 6) {
-        toast('密码至少需要 6 个字符', true);
-        return;
-      }
-      try {
-        if (isEdit) {
-          const payload = {
-            username: values.username.trim(),
-            displayName: values.displayName,
-            classIds: values.classIds
-          };
-          if (!isSuperTarget) payload.role = values.role;
-          if (values.password) payload.password = values.password;
-          if (isAdmin) {
-            payload.deviceSn = values.deviceSn;
-            payload.deviceMac = values.deviceMac;
-          }
-          await api.updateUser(user.id, payload);
-          toast('用户已更新');
-        } else {
-          const payload = {
-            username: values.username.trim(),
-            displayName: values.displayName,
-            password: values.password,
-            role: values.role,
-            classIds: values.classIds
-          };
-          if (isAdmin) {
-            payload.deviceSn = values.deviceSn;
-            payload.deviceMac = values.deviceMac;
-          }
-          await api.createUser(payload);
-          toast('用户已创建');
-        }
-        onDone();
-      } catch (err) {
-        handleError(err);
-      }
-    }
-  });
+  build(initialLocked);
+  return {
+    el: wrap,
+    setLocked: (ids) => build(ids),
+    getValue: () => boxes.filter((b) => b.cb.checked).map((b) => b.value)
+  };
 }
 
-function renderClasses(main) {
+function openUserDialog(user, onDone = () => render()) {
+  const isEdit = Boolean(user);
+  const targetIsRoot = isEdit && Boolean(user.isRoot);
+  const canAssignGroup = state.isRoot || can('admin.edit_groups_of_all');
+  const showDevices = state.isRoot || can('admin.edit_all_users');
+  const groups = state.manage.groups || [];
+
+  const username = h('md-outlined-text-field', {
+    label: '学号',
+    value: isEdit ? user.username : '',
+    required: true,
+    supportingText: '至少 3 个字符'
+  });
+  const displayName = h('md-outlined-text-field', { label: '姓名', value: isEdit ? user.displayName || '' : '' });
+  const password = h('md-outlined-text-field', {
+    label: isEdit ? '重置密码（留空则不修改）' : '密码',
+    type: 'password',
+    supportingText: '至少 6 个字符'
+  });
+
+  const groupDefaultIds = (groupId) => {
+    const group = groups.find((g) => g.id === groupId);
+    return group ? group.defaultClassIds || [] : [];
+  };
+  const classOptions = state.manage.classes.map((c) => ({ value: c.id, label: c.name }));
+  const allClassIds = classOptions.map((o) => o.value);
+  const initialGroupId = isEdit ? user.groupId || '' : state.manage.defaultGroupId || '';
+  const checklist = classChecklist(
+    classOptions,
+    targetIsRoot ? allClassIds : isEdit ? user.classIds || [] : [],
+    targetIsRoot ? allClassIds : groupDefaultIds(initialGroupId)
+  );
+
+  let groupSelect = null;
+  if (canAssignGroup && !targetIsRoot) {
+    groupSelect = h('md-outlined-select', { label: '用户组' });
+    groups.forEach((g) =>
+      groupSelect.append(h('md-select-option', { value: g.id }, h('div', { slot: 'headline', text: g.name })))
+    );
+    groupSelect.value = initialGroupId;
+    groupSelect.addEventListener('change', () => {
+      checklist.setLocked(groupDefaultIds(groupSelect.value));
+    });
+  }
+
+  let deviceSn = null;
+  let deviceMac = null;
+  if (showDevices) {
+    deviceSn = h('md-outlined-text-field', { label: '设备 SN（可选）', value: isEdit ? user.deviceSn || '' : '' });
+    deviceMac = h('md-outlined-text-field', { label: '设备 MAC（可选）', value: isEdit ? user.deviceMac || '' : '' });
+  }
+
+  const errorText = h('p', { class: 'error-text' });
+  const save = h(
+    'md-filled-button',
+    {
+      '@click': async () => {
+        errorText.textContent = '';
+        if (!username.value || username.value.trim().length < 3) {
+          errorText.textContent = '学号至少需要 3 个字符';
+          return;
+        }
+        if (!isEdit && (!password.value || password.value.length < 6)) {
+          errorText.textContent = '密码至少需要 6 个字符';
+          return;
+        }
+        if (password.value && password.value.length < 6) {
+          errorText.textContent = '密码至少需要 6 个字符';
+          return;
+        }
+        const payload = {
+          username: username.value.trim(),
+          displayName: displayName.value,
+          classIds: checklist.getValue()
+        };
+        if (password.value) payload.password = password.value;
+        if (groupSelect && !targetIsRoot) payload.groupId = groupSelect.value;
+        if (showDevices) {
+          payload.deviceSn = deviceSn.value;
+          payload.deviceMac = deviceMac.value;
+        }
+        save.disabled = true;
+        try {
+          let saved = null;
+          if (isEdit) {
+            const res = await api.updateUser(user.id, payload);
+            saved = res.user;
+            toast('用户已更新');
+          } else {
+            const res = await api.createUser(payload);
+            saved = res.user;
+            toast('用户已创建');
+          }
+          dlg.close('ok');
+          onDone(saved);
+        } catch (err) {
+          errorText.textContent = err.message || '保存失败';
+          save.disabled = false;
+        }
+      }
+    },
+    '保存'
+  );
+
+  const content = h(
+    'div',
+    { slot: 'content', class: 'dialog-form user-dialog' },
+    username,
+    displayName,
+    password,
+    groupSelect,
+    h('div', {
+      class: 'muted',
+      text: targetIsRoot ? '所在班级（全部班级，不可修改）' : '所在班级（用户组默认班级已锁定）'
+    }),
+    checklist.el,
+    deviceSn,
+    deviceMac,
+    errorText
+  );
+
+  const dlg = h(
+    'md-dialog',
+    {},
+    h('div', { slot: 'headline', text: isEdit ? `编辑用户：${user.displayName || user.username}` : '添加用户' }),
+    content,
+    h(
+      'div',
+      { slot: 'actions' },
+      h('md-text-button', { '@click': () => dlg.close('cancel') }, '取消'),
+      save
+    )
+  );
+  document.body.append(dlg);
+  dlg.addEventListener('closed', () => dlg.remove());
+  dlg.show();
+}
+
+async function renderGroups(main) {
+  const groups = state.manage.groups || [];
+
+  const add = h(
+    'md-filled-button',
+    { '@click': () => openGroupDialog(null) },
+    h('md-icon', { slot: 'icon', text: 'add' }),
+    '添加用户组'
+  );
+
   const card = h(
     'section',
     { class: 'card' },
-    h(
-      'div',
-      { class: 'card-head' },
-      h('md-icon', { text: 'school' }),
-      h('h3', { text: '班级管理' }),
-      h('div', { class: 'spacer' }),
-      h(
+    h('div', { class: 'card-head' }, h('md-icon', { text: 'workspaces' }), h('h3', { text: '用户组管理' }), h('div', { class: 'spacer' }), add)
+  );
+
+  if (!groups.length) {
+    card.append(emptyState('workspaces', '还没有用户组，点击右上角添加。'));
+  } else {
+    const listEl = h('div', { class: 'sortable-list' });
+    const rows = [];
+    groups.forEach((g) => {
+      const classNames = g.defaultClassIds
+        .map((id) => state.manage.classes.find((c) => c.id === id))
+        .filter(Boolean)
+        .map((c) => c.name);
+      const summary = `${g.memberCount} 位成员 · ${g.permissions.length} 项权限${
+        classNames.length ? ` · 默认班级：${classNames.join('、')}` : ''
+      }`;
+      const children = [
+        h('md-icon', { class: 'drag-handle', text: 'drag_indicator' }),
+        h('md-icon', { text: g.icon || 'groups' }),
+        h(
+          'div',
+          { class: 'book-row-info' },
+          h(
+            'div',
+            { class: 'book-row-title' },
+            h('span', { text: g.name }),
+            g.builtin ? h('span', { class: 'builtin-badge', text: '内置' }) : null
+          ),
+          h('div', { class: 'book-row-sub', text: summary })
+        ),
+        h('md-icon-button', { title: '编辑', '@click': () => openGroupDialog(g) }, h('md-icon', { text: 'edit' }))
+      ];
+      if (!g.builtin) {
+        children.push(
+          h(
+            'md-icon-button',
+            {
+              title: '删除',
+              '@click': async () => {
+                const ok = await confirmDialog(`确定删除用户组「${g.name}」吗？该组成员将转到默认用户组。`);
+                if (!ok) return;
+                try {
+                  await api.deleteGroup(g.id);
+                  toast('用户组已删除');
+                  refreshContent();
+                } catch (err) {
+                  handleError(err);
+                }
+              }
+            },
+            h('md-icon', { text: 'delete' })
+          )
+        );
+      }
+      const row = h('div', { class: 'book-row' }, children);
+      row.dataset.id = g.id;
+      rows.push(row);
+      listEl.append(row);
+    });
+    card.append(listEl);
+    makeSortable(listEl, rows, async (ids) => {
+      try {
+        await api.reorderGroups(ids);
+        refreshContent();
+      } catch (err) {
+        handleError(err);
+      }
+    });
+  }
+
+  main.append(card);
+}
+
+function openGroupDialog(existing) {
+  const isEdit = Boolean(existing);
+  const permissionGroups = state.manage.permissionGroups || [];
+  const allPerms = permissionGroups.flatMap((grp) =>
+    grp.items.map((item) => ({ ...item, group: grp.name }))
+  );
+  const permMap = Object.fromEntries(allPerms.map((p) => [p.key, p]));
+
+  const name = h('md-outlined-text-field', {
+    label: '用户组名称',
+    value: isEdit ? existing.name : '',
+    required: true
+  });
+  const icon = h('md-outlined-text-field', {
+    label: '图标（Material Symbols）',
+    value: isEdit ? existing.icon || 'groups' : 'groups',
+    supportingText: '显示在导航栏用户标识上'
+  });
+  const iconPreview = h('span', { class: 'group-icon-preview' }, h('md-icon', { text: icon.value || 'groups' }));
+  icon.addEventListener('input', () => {
+    iconPreview.replaceChildren(h('md-icon', { text: icon.value.trim() || 'help_outline' }));
+  });
+
+  /* Default classes with select-all */
+  const selectedClasses = new Set(isEdit ? existing.defaultClassIds || [] : []);
+  const classWrap = h('div', { class: 'checkbox-list group-class-list' });
+  const classBoxes = [];
+  const selectAll = h('md-checkbox', {});
+
+  function refreshSelectAll() {
+    const total = state.manage.classes.length;
+    const count = state.manage.classes.filter((c) => selectedClasses.has(c.id)).length;
+    selectAll.checked = total > 0 && count === total;
+    selectAll.indeterminate = count > 0 && count < total;
+  }
+
+  function renderClassList() {
+    classWrap.replaceChildren();
+    classBoxes.length = 0;
+    if (!state.manage.classes.length) {
+      classWrap.append(h('span', { class: 'muted', text: '暂无班级' }));
+      return;
+    }
+    state.manage.classes.forEach((cls) => {
+      const cb = h('md-checkbox', { checked: selectedClasses.has(cls.id) });
+      cb.addEventListener('change', () => {
+        if (cb.checked) selectedClasses.add(cls.id);
+        else selectedClasses.delete(cls.id);
+        refreshSelectAll();
+      });
+      classBoxes.push({ id: cls.id, cb });
+      classWrap.append(h('label', {}, cb, h('span', { text: cls.name })));
+    });
+    refreshSelectAll();
+  }
+  selectAll.addEventListener('change', () => {
+    const value = selectAll.checked;
+    state.manage.classes.forEach((cls) => {
+      if (value) selectedClasses.add(cls.id);
+      else selectedClasses.delete(cls.id);
+    });
+    classBoxes.forEach((b) => {
+      b.cb.checked = value;
+    });
+    refreshSelectAll();
+  });
+  renderClassList();
+
+  /* Permissions */
+  const lockedPerms = isEdit && Boolean(existing.locked);
+  const permState = new Set(
+    lockedPerms ? allPerms.map((p) => p.key) : isEdit ? existing.permissions || [] : []
+  );
+  const switches = {};
+
+  function descendantsOf(key) {
+    return allPerms.filter((p) => {
+      let cur = p;
+      while (cur && cur.need) {
+        if (cur.need === key) return true;
+        cur = permMap[cur.need];
+      }
+      return false;
+    });
+  }
+
+  function updateDisabled() {
+    for (const p of allPerms) {
+      const sw = switches[p.key];
+      if (!sw) continue;
+      const parentOk = !p.need || permState.has(p.need);
+      sw.disabled = lockedPerms || !parentOk;
+      if (!lockedPerms && !parentOk && permState.has(p.key)) {
+        permState.delete(p.key);
+        sw.selected = false;
+      }
+    }
+  }
+
+  const permSections = [];
+  if (lockedPerms) {
+    permSections.push(h('p', { class: 'muted', text: '内置管理员用户组拥有全部权限，权限不可关闭。' }));
+  }
+  permissionGroups.forEach((group) => {
+    permSections.push(h('h4', { class: 'perm-group-title', text: group.name }));
+    group.items.forEach((item) => {
+      const sw = h('md-switch', { selected: permState.has(item.key), disabled: lockedPerms });
+      switches[item.key] = sw;
+      if (!lockedPerms) {
+        sw.addEventListener('change', async () => {
+          if (sw.selected && item.dangerous) {
+            const ok = await confirmDialog(`「${item.label}」是高危权限，开启后可能影响系统安全，确定开启吗？`, '确认开启');
+            if (!ok) {
+              sw.selected = false;
+              return;
+            }
+          }
+          if (sw.selected) {
+            permState.add(item.key);
+          } else {
+            permState.delete(item.key);
+            for (const child of descendantsOf(item.key)) {
+              permState.delete(child.key);
+              if (switches[child.key]) switches[child.key].selected = false;
+            }
+          }
+          updateDisabled();
+        });
+      }
+      permSections.push(
+        h(
+          'div',
+          { class: 'perm-row' },
+          h(
+            'div',
+            { class: 'perm-label' },
+            h('span', { text: item.label }),
+            item.dangerous ? h('span', { class: 'danger-badge', text: '高危' }) : null,
+            item.need ? h('span', { class: 'perm-need', text: `需先启用：${permMap[item.need].label}` }) : null
+          ),
+          sw
+        )
+      );
+    });
+  });
+  updateDisabled();
+
+  const errorText = h('p', { class: 'error-text' });
+  const save = h(
+    'md-filled-button',
+    {
+      '@click': async () => {
+        errorText.textContent = '';
+        const groupName = name.value.trim();
+        if (!groupName) {
+          errorText.textContent = '请输入用户组名称';
+          return;
+        }
+        const payload = {
+          name: groupName,
+          icon: icon.value.trim() || 'groups',
+          defaultClassIds: [...selectedClasses],
+          permissions: [...permState]
+        };
+        save.disabled = true;
+        try {
+          if (isEdit) {
+            await api.updateGroup(existing.id, payload);
+            toast('用户组已更新');
+          } else {
+            await api.createGroup(payload);
+            toast('用户组已添加');
+          }
+          dlg.close('ok');
+          refreshContent();
+        } catch (err) {
+          errorText.textContent = err.message || '保存失败';
+          save.disabled = false;
+        }
+      }
+    },
+    '保存'
+  );
+
+  const content = h(
+    'div',
+    { slot: 'content', class: 'dialog-form group-editor-dialog' },
+    name,
+    h('div', { class: 'group-icon-row' }, icon, iconPreview),
+    h('h4', { class: 'perm-group-title', text: '默认班级' }),
+    h('div', { class: 'duty-select-all' }, h('label', {}, selectAll, h('span', { text: '全选' }))),
+    classWrap,
+    h('h4', { class: 'perm-group-title', text: '权限' }),
+    h('div', { class: 'perm-list' }, permSections),
+    errorText
+  );
+
+  const dlg = h(
+    'md-dialog',
+    {},
+    h('div', { slot: 'headline', text: isEdit ? `编辑用户组：${existing.name}` : '添加用户组' }),
+    content,
+    h('div', { slot: 'actions' }, h('md-text-button', { '@click': () => dlg.close('cancel') }, '取消'), save)
+  );
+  document.body.append(dlg);
+  dlg.addEventListener('closed', () => dlg.remove());
+  dlg.show();
+}
+
+function renderClasses(main) {
+  const canEdit = can('admin.edit_classes');
+
+  const addButton = canEdit
+    ? h(
         'md-filled-button',
         {
           '@click': () =>
@@ -2117,7 +3395,7 @@ function renderClasses(main) {
                 try {
                   await api.createClass(values);
                   toast('班级已创建');
-                  render();
+                  refreshContent();
                 } catch (err) {
                   handleError(err);
                 }
@@ -2127,27 +3405,36 @@ function renderClasses(main) {
         h('md-icon', { slot: 'icon', text: 'add' }),
         '新增班级'
       )
-    )
+    : null;
+
+  const card = h(
+    'section',
+    { class: 'card' },
+    h('div', { class: 'card-head' }, h('md-icon', { text: 'school' }), h('h3', { text: '班级管理' }), h('div', { class: 'spacer' }), addButton)
   );
 
   if (!state.manage.classes.length) {
-    card.append(emptyState('school', '还没有班级，先创建一个吧。'));
+    card.append(emptyState('school', canEdit ? '还没有班级，先创建一个吧。' : '暂无班级。'));
   } else {
+    const listEl = h('div', { class: 'sortable-list' });
+    const rows = [];
     state.manage.classes.forEach((cls) => {
-      card.append(
+      const children = [];
+      if (canEdit) children.push(h('md-icon', { class: 'drag-handle', text: 'drag_indicator' }));
+      children.push(
+        h('md-icon', { text: 'class' }),
         h(
           'div',
-          { class: 'book-row' },
-          h('md-icon', { text: 'class' }),
-          h(
-            'div',
-            { class: 'book-row-info' },
-            h('div', { class: 'book-row-title', text: cls.name }),
-            h('div', {
-              class: 'book-row-sub',
-              text: `${cls.grade || '未填写年级'} · ${cls.memberCount} 位成员${cls.description ? ` · ${cls.description}` : ''}`
-            })
-          ),
+          { class: 'book-row-info' },
+          h('div', { class: 'book-row-title', text: cls.name }),
+          h('div', {
+            class: 'book-row-sub',
+            text: `${cls.grade || '未填写年级'} · ${cls.memberCount} 位成员${cls.description ? ` · ${cls.description}` : ''}`
+          })
+        )
+      );
+      if (canEdit) {
+        children.push(
           h(
             'md-icon-button',
             {
@@ -2164,7 +3451,7 @@ function renderClasses(main) {
                     try {
                       await api.updateClass(cls.id, values);
                       toast('班级已更新');
-                      render();
+                      refreshContent();
                     } catch (err) {
                       handleError(err);
                     }
@@ -2183,7 +3470,7 @@ function renderClasses(main) {
                 try {
                   await api.deleteClass(cls.id);
                   toast('班级已删除');
-                  render();
+                  refreshContent();
                 } catch (err) {
                   handleError(err);
                 }
@@ -2191,9 +3478,24 @@ function renderClasses(main) {
             },
             h('md-icon', { text: 'delete' })
           )
-        )
-      );
+        );
+      }
+      const row = h('div', { class: 'book-row' }, children);
+      row.dataset.id = cls.id;
+      rows.push(row);
+      listEl.append(row);
     });
+    card.append(listEl);
+    if (canEdit) {
+      makeSortable(listEl, rows, async (ids) => {
+        try {
+          await api.reorderClasses(ids);
+          refreshContent();
+        } catch (err) {
+          handleError(err);
+        }
+      });
+    }
   }
 
   main.append(card);
@@ -2236,7 +3538,7 @@ function renderSettings(main) {
           });
           state.settings = { ...state.settings, ...data.settings };
           toast('设置已保存');
-          render();
+          refreshContent();
         } catch (err) {
           handleError(err);
           save.disabled = false;
@@ -2262,40 +3564,93 @@ function renderSettings(main) {
 
 /* ------------------------------- Render ------------------------------- */
 
+let viewToken = 0;
+
+async function renderViewInto(host) {
+  if (state.view === 'today') await renderToday(host);
+  else if (state.view === 'history') await renderHistory(host);
+  else if (state.view === 'announcements') await renderAnnouncements(host);
+  else if (state.view === 'duty') await renderDuty(host);
+  else if (state.view === 'manage') await renderManage(host);
+}
+
 async function render() {
   if (!state.auth) {
     renderLogin();
     return;
   }
 
-  const main = h('div', { class: 'admin-main' });
-  const shell = h(
-    'div',
-    {},
-    appBar(),
-    h('div', { class: 'container' }, navBar(), main, footerEl())
-  );
-  app.replaceChildren(shell);
-  main.append(loadingBlock());
+  viewToken += 1;
+  if (state.duty.codeTimer) {
+    clearInterval(state.duty.codeTimer);
+    state.duty.codeTimer = null;
+  }
 
+  normalizeView();
+
+  const content = h('div', { class: 'view-content' });
+  const main = h('div', { class: 'app-main' }, topBar(), content);
+  app.replaceChildren(h('div', { class: 'app-shell' }, sidebar(), main));
+
+  content.append(loadingBlock());
   try {
-    if (state.view === 'today') await renderToday(main);
-    else if (state.view === 'history') await renderHistory(main);
-    else if (state.view === 'announcements') await renderAnnouncements(main);
-    else if (state.view === 'duty') await renderDuty(main);
-    else if (state.view === 'manage') await renderManage(main);
+    await renderViewInto(content);
   } catch (err) {
     handleError(err);
   } finally {
-    main.querySelectorAll('.loading-block').forEach((node) => node.remove());
+    content.querySelectorAll('.loading-block').forEach((node) => node.remove());
   }
+  content.append(footerEl());
+  refreshSidebarNav();
+  updateTopBarTitle();
+}
+
+/** Re-render only the view area, without rebuilding the shell or showing a spinner. */
+async function refreshContent() {
+  const token = ++viewToken;
+  if (state.duty.codeTimer) {
+    clearInterval(state.duty.codeTimer);
+    state.duty.codeTimer = null;
+  }
+  const content = document.querySelector('.app-main .view-content');
+  if (!content) {
+    await render();
+    return;
+  }
+  const box = h('div', { class: 'view-body' });
+  try {
+    await renderViewInto(box);
+  } catch (err) {
+    handleError(err);
+  }
+  if (token !== viewToken) return;
+  content.replaceChildren(box, footerEl());
+  refreshSidebarNav();
+  updateTopBarTitle();
 }
 
 function applyMe(me) {
   state.me = me.user;
-  state.permissions = me.permissions || {};
-  state.assignableRoles = me.assignableRoles || [];
+  state.perms = new Set(me.permissions || []);
+  state.isRoot = Boolean(me.isRoot || me.user?.isRoot);
   state.classes = me.classes || [];
+}
+
+function normalizeView() {
+  const allowed = {
+    today: can('memo.view_today'),
+    history: can('memo.view_history'),
+    announcements: true,
+    duty: can('duty.view'),
+    manage:
+      can('admin.view_class_users') ||
+      can('admin.view_classes') ||
+      can('admin.edit_settings') ||
+      can('admin.edit_groups_of_all')
+  };
+  if (!allowed[state.view]) {
+    state.view = ['today', 'history', 'announcements', 'duty', 'manage'].find((v) => allowed[v]) || 'announcements';
+  }
 }
 
 function chooseClass() {
@@ -2312,6 +3667,7 @@ async function afterLogin() {
   applyMe(me);
   state.auth = true;
   state.view = 'today';
+  normalizeView();
   chooseClass();
   await render();
   await refreshAnnouncements({ popup: true });
@@ -2337,6 +3693,7 @@ async function boot() {
     }
     applyMe(me);
     state.auth = true;
+    normalizeView();
     chooseClass();
     await render();
     await refreshAnnouncements({ popup: true });

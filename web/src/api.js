@@ -66,8 +66,10 @@ export const api = {
   announcements: (classId) => request(`/api/classes/${classId}/announcements`),
   createAnnouncement: (classId, payload) =>
     request(`/api/classes/${classId}/announcements`, { method: 'POST', body: payload }),
+  createAnnouncements: (payload) => request('/api/announcements', { method: 'POST', body: payload }),
   updateAnnouncement: (id, payload) => request(`/api/announcements/${id}`, { method: 'PUT', body: payload }),
   deleteAnnouncement: (id) => request(`/api/announcements/${id}`, { method: 'DELETE' }),
+  announcementSiblings: (id) => request(`/api/announcements/${id}/siblings`),
   markAnnouncementRead: (id) => request(`/api/announcements/${id}/read`, { method: 'POST' }),
 
   overview: () => request('/api/admin/overview'),
@@ -75,6 +77,12 @@ export const api = {
   createClass: (payload) => request('/api/admin/classes', { method: 'POST', body: payload }),
   updateClass: (id, payload) => request(`/api/admin/classes/${id}`, { method: 'PUT', body: payload }),
   deleteClass: (id) => request(`/api/admin/classes/${id}`, { method: 'DELETE' }),
+  reorderClasses: (ids) => request('/api/admin/classes/reorder', { method: 'PUT', body: { ids } }),
+  groups: () => request('/api/admin/groups'),
+  createGroup: (payload) => request('/api/admin/groups', { method: 'POST', body: payload }),
+  updateGroup: (id, payload) => request(`/api/admin/groups/${id}`, { method: 'PUT', body: payload }),
+  deleteGroup: (id) => request(`/api/admin/groups/${id}`, { method: 'DELETE' }),
+  reorderGroups: (ids) => request('/api/admin/groups/reorder', { method: 'PUT', body: { ids } }),
   users: (params) => request(`/api/admin/users${qs(params)}`),
   exportUsers: (params) => request(`/api/admin/users/export${qs(params)}`),
   importUsers: (payload) => request('/api/admin/users/import', { method: 'POST', body: payload }),
@@ -88,8 +96,22 @@ export const api = {
   dutyCreatePreset: (classId, payload) =>
     request(`/api/classes/${classId}/duty/presets`, { method: 'POST', body: payload }),
   dutyDeletePreset: (classId, id) => request(`/api/classes/${classId}/duty/presets/${id}`, { method: 'DELETE' }),
+  dutyReorderPresets: (classId, ids) =>
+    request(`/api/classes/${classId}/duty/presets/reorder`, { method: 'PUT', body: { ids } }),
+  dutyGroups: (classId) => request(`/api/classes/${classId}/duty/groups`),
+  dutyCreateGroup: (classId, payload) =>
+    request(`/api/classes/${classId}/duty/groups`, { method: 'POST', body: payload }),
+  dutyUpdateGroup: (classId, id, payload) =>
+    request(`/api/classes/${classId}/duty/groups/${id}`, { method: 'PUT', body: payload }),
+  dutyDeleteGroup: (classId, id) => request(`/api/classes/${classId}/duty/groups/${id}`, { method: 'DELETE' }),
+  dutyReorderGroups: (classId, ids) =>
+    request(`/api/classes/${classId}/duty/groups/reorder`, { method: 'PUT', body: { ids } }),
   dutyAttendance: (classId, payload) =>
     request(`/api/classes/${classId}/duty/attendance`, { method: 'POST', body: payload }),
+  dutySettings: (classId) => request(`/api/classes/${classId}/duty/settings`),
+  dutySaveSettings: (classId, payload) =>
+    request(`/api/classes/${classId}/duty/settings`, { method: 'PUT', body: payload }),
+  dutyCode: (classId) => request(`/api/classes/${classId}/duty/code`),
   dutyRecords: (classId) => request(`/api/classes/${classId}/duty/records`),
   dutyUpdateRecord: (classId, id, payload) =>
     request(`/api/classes/${classId}/duty/records/${id}`, { method: 'PUT', body: payload }),

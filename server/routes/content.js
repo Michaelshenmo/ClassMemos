@@ -12,15 +12,17 @@ import { requireAuth } from '../auth.js';
 import {
   canAccessClass,
   accessibleClasses,
-  canEditMemo,
-  canManageAnnouncements,
-  isAtLeast
+  resolvePermissions
 } from '../permissions.js';
 
 const router = express.Router();
 
 const MAX_ITEMS = 50;
 const MAX_TEXT = 2000;
+
+function permsOf(db, req) {
+  return resolvePermissions(db, req.user);
+}
 
 function normalizeItems(raw) {
   if (!Array.isArray(raw)) return [];
@@ -45,7 +47,7 @@ function guardClass(req, res) {
     res.status(404).json({ error: '班级不存在' });
     return null;
   }
-  if (!canAccessClass(req.user, cls.id)) {
+  if (!canAccessClass(db, req.user, cls.id)) {
     res.status(403).json({ error: '无权访问该班级' });
     return null;
   }
@@ -64,18 +66,22 @@ router.get('/classes', requireAuth, (req, res) => {
 router.get('/classes/:classId/memo', requireAuth, (req, res) => {
   const ctx = guardClass(req, res);
   if (!ctx) return;
+  if (!permsOf(ctx.db, req).has('memo.view_today')) {
+    res.status(403).json({ error: '无权查看今日备忘录' });
+    return;
+  }
   const today = dateKey();
   const memo = ctx.db.memos.find((m) => m.classId === ctx.cls.id && m.date === today) || null;
   res.json({ date: today, memo: serializeMemo(memo) });
 });
 
 router.put('/classes/:classId/memo', requireAuth, (req, res) => {
-  if (!canEditMemo(req.user)) {
-    res.status(403).json({ error: '只有课代表及更高权限可以设置备忘录' });
-    return;
-  }
   const ctx = guardClass(req, res);
   if (!ctx) return;
+  if (!permsOf(ctx.db, req).has('memo.edit_today')) {
+    res.status(403).json({ error: '无权编辑今日备忘录' });
+    return;
+  }
 
   const body = req.body || {};
   const items = normalizeItems(body.items);
@@ -125,6 +131,10 @@ router.put('/classes/:classId/memo', requireAuth, (req, res) => {
 router.get('/classes/:classId/history', requireAuth, (req, res) => {
   const ctx = guardClass(req, res);
   if (!ctx) return;
+  if (!permsOf(ctx.db, req).has('memo.view_history')) {
+    res.status(403).json({ error: '无权查看历史备忘录' });
+    return;
+  }
 
   const page = Math.max(1, Number(req.query.page) || 1);
   const pageSize = Math.min(100, Math.max(5, Number(req.query.pageSize) || 20));
@@ -143,12 +153,12 @@ router.get('/classes/:classId/history', requireAuth, (req, res) => {
 });
 
 router.put('/classes/:classId/history/:id', requireAuth, (req, res) => {
-  if (!canEditMemo(req.user)) {
-    res.status(403).json({ error: '只有课代表及更高权限可以修改历史备忘录' });
-    return;
-  }
   const ctx = guardClass(req, res);
   if (!ctx) return;
+  if (!permsOf(ctx.db, req).has('memo.edit_history')) {
+    res.status(403).json({ error: '无权修改历史备忘录' });
+    return;
+  }
 
   const memo = ctx.db.historyMemos.find((m) => m.id === req.params.id && m.classId === ctx.cls.id);
   if (!memo) {
@@ -172,12 +182,12 @@ router.put('/classes/:classId/history/:id', requireAuth, (req, res) => {
 });
 
 router.delete('/classes/:classId/history/:id', requireAuth, (req, res) => {
-  if (!isAtLeast(req.user, 'admin')) {
-    res.status(403).json({ error: '只有管理员及更高权限可以删除历史备忘录' });
-    return;
-  }
   const ctx = guardClass(req, res);
   if (!ctx) return;
+  if (!permsOf(ctx.db, req).has('memo.delete_history')) {
+    res.status(403).json({ error: '无权删除历史备忘录' });
+    return;
+  }
   const index = ctx.db.historyMemos.findIndex((m) => m.id === req.params.id && m.classId === ctx.cls.id);
   if (index === -1) {
     res.status(404).json({ error: '历史备忘录不存在' });
@@ -202,12 +212,13 @@ router.get('/classes/:classId/announcements', requireAuth, (req, res) => {
 });
 
 router.post('/classes/:classId/announcements', requireAuth, (req, res) => {
-  if (!canManageAnnouncements(req.user)) {
-    res.status(403).json({ error: '只有操作员及更高权限可以发布公告' });
-    return;
-  }
   const ctx = guardClass(req, res);
   if (!ctx) return;
+  const perms = permsOf(ctx.db, req);
+  if (!perms.has('announce.publish')) {
+    res.status(403).json({ error: '无权发布公告' });
+    return;
+  }
 
   const body = req.body || {};
   const title = String(body.title || '').trim().slice(0, 160);
@@ -222,7 +233,8 @@ router.post('/classes/:classId/announcements', requireAuth, (req, res) => {
     classId: ctx.cls.id,
     title,
     content,
-    important: Boolean(body.important),
+    important: perms.has('announce.important') ? Boolean(body.important) : false,
+    markdown: perms.has('announce.markdown'),
     readBy: [req.user.id],
     authorId: req.user.id,
     authorName: req.user.displayName || req.user.username,
@@ -234,29 +246,86 @@ router.post('/classes/:classId/announcements', requireAuth, (req, res) => {
   res.json({ ok: true, announcement: serializeAnnouncement(item, req.user.id) });
 });
 
+/* Publish the same announcement to multiple accessible classes at once. */
+router.post('/announcements', requireAuth, (req, res) => {
+  const db = loadDb();
+  const perms = resolvePermissions(db, req.user);
+  if (!perms.has('announce.publish')) {
+    res.status(403).json({ error: '无权发布公告' });
+    return;
+  }
+
+  const body = req.body || {};
+  const title = String(body.title || '').trim().slice(0, 160);
+  const content = String(body.content || '').trim().slice(0, MAX_TEXT);
+  if (!title || !content) {
+    res.status(400).json({ error: '公告标题和内容不能为空' });
+    return;
+  }
+
+  const rawIds = Array.isArray(body.classIds) ? body.classIds.map(String) : [];
+  const targets = [...new Set(rawIds)].filter(
+    (id) => db.classes.some((c) => c.id === id) && canAccessClass(db, req.user, id)
+  );
+  if (!targets.length) {
+    res.status(400).json({ error: '请选择至少一个班级' });
+    return;
+  }
+
+  const now = new Date().toISOString();
+  const important = perms.has('announce.important') ? Boolean(body.important) : false;
+  const markdown = perms.has('announce.markdown');
+  const batchId = newId('batch');
+  const created = [];
+  for (const classId of targets) {
+    const item = {
+      id: newId('ann'),
+      classId,
+      batchId,
+      title,
+      content,
+      important,
+      markdown,
+      readBy: [req.user.id],
+      authorId: req.user.id,
+      authorName: req.user.displayName || req.user.username,
+      createdAt: now,
+      updatedAt: now
+    };
+    db.announcements.push(item);
+    created.push(serializeAnnouncement(item, req.user.id));
+  }
+  saveDb(db);
+  res.json({ ok: true, count: created.length, announcements: created });
+});
+
 function findAnnouncement(db, id) {
   return db.announcements.find((a) => a.id === id) || null;
 }
 
 router.put('/announcements/:id', requireAuth, (req, res) => {
-  if (!canManageAnnouncements(req.user)) {
-    res.status(403).json({ error: '只有操作员及更高权限可以修改公告' });
+  const db = loadDb();
+  const perms = resolvePermissions(db, req.user);
+  if (!perms.has('announce.publish')) {
+    res.status(403).json({ error: '无权修改班级公告' });
     return;
   }
-  const db = loadDb();
   const item = findAnnouncement(db, req.params.id);
   if (!item) {
     res.status(404).json({ error: '公告不存在' });
     return;
   }
-  if (!canAccessClass(req.user, item.classId)) {
+  if (!canAccessClass(db, req.user, item.classId)) {
     res.status(403).json({ error: '无权操作该班级' });
     return;
   }
   const body = req.body || {};
   if (body.title !== undefined) item.title = String(body.title).trim().slice(0, 160) || item.title;
   if (body.content !== undefined) item.content = String(body.content).trim().slice(0, MAX_TEXT) || item.content;
-  if (body.important !== undefined) item.important = Boolean(body.important);
+  if (body.important !== undefined) {
+    item.important = perms.has('announce.important') ? Boolean(body.important) : false;
+  }
+  item.markdown = perms.has('announce.markdown');
   item.updatedAt = new Date().toISOString();
   // An edited announcement is treated as brand new: everyone except the editor
   // is marked unread again (important ones will pop up again on next visit).
@@ -272,7 +341,7 @@ router.post('/announcements/:id/read', requireAuth, (req, res) => {
     res.status(404).json({ error: '公告不存在' });
     return;
   }
-  if (!canAccessClass(req.user, item.classId)) {
+  if (!canAccessClass(db, req.user, item.classId)) {
     res.status(403).json({ error: '无权操作该班级' });
     return;
   }
@@ -284,24 +353,63 @@ router.post('/announcements/:id/read', requireAuth, (req, res) => {
   res.json({ ok: true });
 });
 
-router.delete('/announcements/:id', requireAuth, (req, res) => {
-  if (!canManageAnnouncements(req.user)) {
-    res.status(403).json({ error: '只有操作员及更高权限可以删除公告' });
+router.get('/announcements/:id/siblings', requireAuth, (req, res) => {
+  const db = loadDb();
+  const item = findAnnouncement(db, req.params.id);
+  if (!item) {
+    res.status(404).json({ error: '公告不存在' });
     return;
   }
+  if (!canAccessClass(db, req.user, item.classId)) {
+    res.status(403).json({ error: '无权操作该班级' });
+    return;
+  }
+  const siblings = item.batchId
+    ? db.announcements.filter((a) => a.batchId === item.batchId)
+    : [item];
+  res.json({
+    batchId: item.batchId || null,
+    items: siblings.map((a) => ({
+      id: a.id,
+      classId: a.classId,
+      className: (db.classes.find((c) => c.id === a.classId) || {}).name || ''
+    }))
+  });
+});
+
+router.delete('/announcements/:id', requireAuth, (req, res) => {
   const db = loadDb();
+  const perms = resolvePermissions(db, req.user);
+  if (!perms.has('announce.publish')) {
+    res.status(403).json({ error: '无权删除公告' });
+    return;
+  }
   const index = db.announcements.findIndex((a) => a.id === req.params.id);
   if (index === -1) {
     res.status(404).json({ error: '公告不存在' });
     return;
   }
-  if (!canAccessClass(req.user, db.announcements[index].classId)) {
+  const announcement = db.announcements[index];
+  if (!canAccessClass(db, req.user, announcement.classId)) {
     res.status(403).json({ error: '无权操作该班级' });
     return;
   }
-  db.announcements.splice(index, 1);
+  if (announcement.authorId !== req.user.id && !perms.has('announce.delete_others')) {
+    res.status(403).json({ error: '无权删除他人发布的公告' });
+    return;
+  }
+
+  // A batch-published announcement is deleted from every class it was sent to.
+  let deleted = 1;
+  if (announcement.batchId) {
+    const before = db.announcements.length;
+    db.announcements = db.announcements.filter((a) => a.batchId !== announcement.batchId);
+    deleted = before - db.announcements.length;
+  } else {
+    db.announcements.splice(index, 1);
+  }
   saveDb(db);
-  res.json({ ok: true });
+  res.json({ ok: true, deleted });
 });
 
 export default router;

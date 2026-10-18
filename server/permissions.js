@@ -1,105 +1,175 @@
 /**
- * Role hierarchy and authorization helpers.
- *
- * 普通用户 < 课代表 < 操作员 < 教师 < 管理员 < 主管理员
+ * Permission catalog and resolution helpers for the group-based permission
+ * system. A user belongs to one user group which carries a set of permissions
+ * and a set of default classes. The root user (created at setup) implicitly
+ * has every permission and access to every class.
  */
 
-export const ROLE_ORDER = ['user', 'rep', 'officer', 'teacher', 'admin', 'superadmin'];
+export const PERMISSION_GROUPS = [
+  {
+    name: '备忘录',
+    items: [
+      { key: 'memo.view_today', label: '允许查看今日备忘录' },
+      { key: 'memo.edit_today', label: '允许编辑今日备忘录', need: 'memo.view_today' },
+      { key: 'memo.view_history', label: '允许查看历史备忘录' },
+      { key: 'memo.edit_history', label: '允许编辑历史备忘录', need: 'memo.view_history' },
+      { key: 'memo.delete_history', label: '允许删除历史备忘录', need: 'memo.edit_history' }
+    ]
+  },
+  {
+    name: '公告',
+    items: [
+      { key: 'announce.publish', label: '允许发布公告' },
+      { key: 'announce.important', label: '允许发布重要公告', need: 'announce.publish' },
+      { key: 'announce.markdown', label: '允许使用 Markdown/HTML 语法', need: 'announce.publish' },
+      { key: 'announce.delete_others', label: '允许删除他人发布的公告', need: 'announce.publish' }
+    ]
+  },
+  {
+    name: '值日生',
+    items: [
+      { key: 'duty.view', label: '允许查看今日值日生' },
+      { key: 'duty.attend_self', label: '允许为自己考勤', need: 'duty.view' },
+      { key: 'duty.attend_others', label: '允许为他人考勤', need: 'duty.attend_self' },
+      { key: 'duty.edit_today', label: '允许修改今日值日生', need: 'duty.view' },
+      { key: 'duty.view_groups', label: '允许查看值日组预设', need: 'duty.view' },
+      { key: 'duty.edit_groups', label: '允许修改值日组预设', need: 'duty.edit_today' },
+      { key: 'duty.edit_task_presets', label: '允许修改任务预设', need: 'duty.edit_today' },
+      { key: 'duty.view_records', label: '允许查看考勤记录', need: 'duty.view' },
+      { key: 'duty.export_records', label: '允许导出考勤记录', need: 'duty.view_records' },
+      { key: 'duty.edit_records', label: '允许修改考勤记录', need: 'duty.edit_today' },
+      { key: 'duty.edit_settings', label: '允许修改考勤设置', need: 'duty.edit_today' },
+      { key: 'duty.view_code', label: '允许查看考勤动态码', need: 'duty.view' },
+      { key: 'duty.hide_from_roster', label: '允许不展示在值日生列表' }
+    ]
+  },
+  {
+    name: '管理后台',
+    items: [
+      { key: 'admin.view_class_users', label: '允许查看本班用户列表' },
+      { key: 'admin.edit_class_users', label: '允许修改本班用户信息（不含用户组）', need: 'admin.view_class_users' },
+      { key: 'admin.view_all_users', label: '允许查看全部用户列表', need: 'admin.view_class_users', dangerous: true },
+      { key: 'admin.edit_all_users', label: '允许修改全部用户信息（不含用户组）', need: 'admin.view_all_users', dangerous: true },
+      { key: 'admin.edit_groups_of_all', label: '允许编辑全部用户所属用户组', need: 'admin.edit_all_users', dangerous: true },
+      { key: 'admin.view_classes', label: '允许查看班级列表' },
+      { key: 'admin.edit_classes', label: '允许编辑班级列表', need: 'admin.view_classes', dangerous: true },
+      { key: 'admin.edit_settings', label: '允许修改系统设置', dangerous: true }
+    ]
+  }
+];
 
-export const ROLE_LABELS = {
-  user: '普通用户',
-  rep: '课代表',
-  officer: '操作员',
-  teacher: '教师',
-  admin: '管理员',
-  superadmin: '主管理员'
-};
+export const PERMISSIONS = PERMISSION_GROUPS.flatMap((group) =>
+  group.items.map((item) => ({ ...item, group: group.name }))
+);
 
-const ROLE_RANK = Object.fromEntries(ROLE_ORDER.map((role, index) => [role, index]));
+export const PERMISSION_MAP = Object.fromEntries(PERMISSIONS.map((p) => [p.key, p]));
+export const ALL_PERMISSION_KEYS = PERMISSIONS.map((p) => p.key);
 
-export function rankOf(role) {
-  return ROLE_RANK[role] ?? -1;
+/** Built-in "普通用户" group permissions. */
+export const DEFAULT_USER_PERMISSIONS = [
+  'memo.view_today',
+  'memo.view_history',
+  'duty.view',
+  'duty.view_groups'
+];
+
+export function isValidPermission(key) {
+  return Object.prototype.hasOwnProperty.call(PERMISSION_MAP, key);
 }
 
-export function isValidRole(role) {
-  return Object.prototype.hasOwnProperty.call(ROLE_RANK, role);
+/** Keep only known permissions whose full ancestor chain is also granted. */
+export function sanitizePermissions(raw) {
+  const source = new Set(Array.isArray(raw) ? raw : []);
+  const out = [];
+  for (const key of ALL_PERMISSION_KEYS) {
+    if (!source.has(key)) continue;
+    let ok = true;
+    let current = PERMISSION_MAP[key];
+    while (current && current.need) {
+      if (!source.has(current.need)) {
+        ok = false;
+        break;
+      }
+      current = PERMISSION_MAP[current.need];
+    }
+    if (ok) out.push(key);
+  }
+  return out;
 }
 
-export function isAtLeast(user, role) {
-  return Boolean(user) && rankOf(user.role) >= rankOf(role);
+export function resolvePermissions(db, user) {
+  if (!user) return new Set();
+  if (user.isRoot) return new Set(ALL_PERMISSION_KEYS);
+  const group = (db.groups || []).find((g) => g.id === user.groupId);
+  return new Set(sanitizePermissions(group ? group.permissions : []));
 }
 
-export function isSuperAdmin(user) {
-  return Boolean(user) && user.role === 'superadmin';
+export function hasPermission(perms, key) {
+  return perms instanceof Set ? perms.has(key) : false;
 }
 
-/** Admin and above can reach every class; everyone else only their own. */
-export function canAccessClass(user, classId) {
-  if (!user || !classId) return false;
-  if (isAtLeast(user, 'admin')) return true;
-  return (user.classIds || []).includes(classId);
+export function groupOf(db, user) {
+  if (!user || !user.groupId) return null;
+  return (db.groups || []).find((g) => g.id === user.groupId) || null;
+}
+
+/** Group default classes are always accessible; users may add more. */
+export function effectiveClassIds(db, user) {
+  if (!user) return [];
+  if (user.isRoot) return db.classes.map((c) => c.id);
+  const group = groupOf(db, user);
+  const ids = new Set(user.classIds || []);
+  for (const id of group?.defaultClassIds || []) ids.add(id);
+  return [...ids].filter((id) => db.classes.some((c) => c.id === id));
 }
 
 export function accessibleClasses(db, user) {
-  if (!user) return [];
-  if (isAtLeast(user, 'admin')) return [...db.classes];
-  const ids = new Set(user.classIds || []);
-  return db.classes.filter((cls) => ids.has(cls.id));
+  const ids = new Set(effectiveClassIds(db, user));
+  return db.classes.filter((c) => ids.has(c.id));
 }
 
-export function canEditMemo(user) {
-  return isAtLeast(user, 'rep');
+export function canAccessClass(db, user, classId) {
+  return effectiveClassIds(db, user).includes(classId);
 }
 
-export function canManageAnnouncements(user) {
-  return isAtLeast(user, 'officer');
+/** Classes a user can be assigned by an actor when editing membership. */
+export function assignableClassIds(db, actor) {
+  if (actor?.isRoot) return db.classes.map((c) => c.id);
+  const perms = resolvePermissions(db, actor);
+  if (perms.has('admin.edit_all_users')) return db.classes.map((c) => c.id);
+  return effectiveClassIds(db, actor);
 }
 
-export function canManageDuty(user) {
-  return isAtLeast(user, 'officer');
+/** Whether the user should be omitted from duty rosters even though they belong to the class. */
+export function hiddenFromDuty(db, user) {
+  if (!user || user.isRoot) return false;
+  return resolvePermissions(db, user).has('duty.hide_from_roster');
 }
 
-export function canManageUsers(user) {
-  return isAtLeast(user, 'teacher');
-}
-
-export function canManageClasses(user) {
-  return isAtLeast(user, 'admin');
-}
-
-export function canManageSettings(user) {
-  return isAtLeast(user, 'admin');
-}
-
-/**
- * Whether `actor` may edit `target` at all.
- * - The super admin is untouchable by anyone except themselves.
- * - Admin and above may manage everyone except the super admin.
- * - Teachers may only manage students (up to 操作员) who share one of their classes.
- */
-export function canManageUser(actor, target) {
-  if (!actor || !target) return false;
-  if (target.role === 'superadmin') return actor.id === target.id;
-  if (isAtLeast(actor, 'admin')) return true;
-  if (actor.role === 'teacher') {
-    if (rankOf(target.role) > rankOf('officer')) return false;
-    return (target.classIds || []).some((id) => (actor.classIds || []).includes(id));
+export function groupInfo(db, user) {
+  if (!user) return { id: null, name: '未分组', icon: 'person' };
+  if (user.isRoot) {
+    const adminGroup = (db.groups || []).find((g) => g.key === 'admin') || null;
+    return {
+      id: adminGroup ? adminGroup.id : null,
+      name: '管理员',
+      icon: adminGroup ? adminGroup.icon || 'admin_panel_settings' : 'admin_panel_settings'
+    };
   }
-  return false;
+  const group = groupOf(db, user);
+  return {
+    id: group ? group.id : null,
+    name: group ? group.name : '未分组',
+    icon: group ? group.icon || 'person' : 'person'
+  };
 }
 
-/**
- * Roles the actor is allowed to assign.
- * Nobody may create another super admin — it is unique and created at setup.
- */
-export function assignableRoles(actor) {
-  if (isAtLeast(actor, 'admin')) return ['user', 'rep', 'officer', 'teacher', 'admin'];
-  if (actor.role === 'teacher') return ['user', 'rep', 'officer'];
-  return [];
-}
-
-/** Class ids the actor may assign to a managed user. */
-export function assignableClassIds(actor, db) {
-  if (isAtLeast(actor, 'admin')) return db.classes.map((cls) => cls.id);
-  return [...(actor.classIds || [])];
+/** Whether the actor may reach the management area at all. */
+export function canAccessAdmin(perms) {
+  return (
+    perms.has('admin.view_class_users') ||
+    perms.has('admin.view_classes') ||
+    perms.has('admin.edit_settings') ||
+    perms.has('admin.edit_groups_of_all')
+  );
 }

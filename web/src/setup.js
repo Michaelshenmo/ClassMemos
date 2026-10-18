@@ -16,7 +16,7 @@ const username = h('md-outlined-text-field', {
 const displayName = h('md-outlined-text-field', {
   class: 'field',
   label: '主管理员姓名',
-  value: '主管理员'
+  value: '管理员'
 });
 const password = h('md-outlined-text-field', {
   class: 'field',

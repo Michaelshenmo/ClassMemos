@@ -18,12 +18,8 @@ import {
 } from '../auth.js';
 import {
   accessibleClasses,
-  assignableRoles,
-  canEditMemo,
-  canManageAnnouncements,
-  canManageUsers,
-  canManageClasses,
-  canManageSettings
+  resolvePermissions,
+  groupInfo
 } from '../permissions.js';
 
 const router = express.Router();
@@ -61,9 +57,10 @@ router.post('/setup', (req, res) => {
   const superAdmin = {
     id: newId('usr'),
     username,
-    displayName: String(body.displayName || '').trim() || '主管理员',
+    displayName: String(body.displayName || '').trim() || '管理员',
     passwordHash: hashPassword(password),
-    role: 'superadmin',
+    isRoot: true,
+    groupId: null,
     classIds: [],
     createdAt: now
   };
@@ -92,7 +89,7 @@ router.post('/setup', (req, res) => {
   saveDb(db);
 
   setSessionCookie(res, createSessionToken(superAdmin.id));
-  res.json({ ok: true, user: safeUser(superAdmin) });
+  res.json({ ok: true, user: safeUser(superAdmin, db) });
 });
 
 /* --------------------------------- Auth --------------------------------- */
@@ -112,7 +109,7 @@ router.post('/auth/login', (req, res) => {
     return;
   }
   setSessionCookie(res, createSessionToken(user.id));
-  res.json({ ok: true, user: safeUser(user) });
+  res.json({ ok: true, user: safeUser(user, db) });
 });
 
 router.post('/auth/logout', (req, res) => {
@@ -129,16 +126,11 @@ router.get('/auth/me', (req, res) => {
   const db = loadDb();
   res.json({
     authenticated: true,
-    user: safeUser(user),
+    user: safeUser(user, db),
     classes: accessibleClasses(db, user),
-    permissions: {
-      canEditMemo: canEditMemo(user),
-      canManageAnnouncements: canManageAnnouncements(user),
-      canManageUsers: canManageUsers(user),
-      canManageClasses: canManageClasses(user),
-      canManageSettings: canManageSettings(user)
-    },
-    assignableRoles: assignableRoles(user)
+    permissions: [...resolvePermissions(db, user)],
+    isRoot: Boolean(user.isRoot),
+    group: groupInfo(db, user)
   });
 });
 
