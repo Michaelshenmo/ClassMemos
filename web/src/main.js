@@ -87,10 +87,50 @@ function canEditTarget(target) {
   return false;
 }
 
+let lastRequestFailure = null;
+let currentRenderToken = 0;
+let renderingView = false;
+
+function isRequestFailure(err) {
+  return !err || err.status === undefined || err.status >= 500;
+}
+
+function requestErrorState(err) {
+  const message = (err && err.message) || '请求失败，请检查网络后重试';
+  return h(
+    'div',
+    { class: 'request-error' },
+    h('md-icon', { class: 'request-error-icon', text: 'wifi_off' }),
+    h('p', { class: 'request-error-message', text: message }),
+    h(
+      'md-filled-button',
+      { '@click': () => window.location.reload() },
+      h('md-icon', { slot: 'icon', text: 'refresh' }),
+      '刷新页面'
+    )
+  );
+}
+
+function showRequestError(err) {
+  const content = document.querySelector('.app-main .view-content');
+  if (content) content.replaceChildren(requestErrorState(err));
+  toast((err && err.message) || '请求失败', true);
+}
+
 function handleError(err) {
   if (err && err.status === 401) {
     state.auth = false;
     renderLogin();
+    return;
+  }
+  if (isRequestFailure(err)) {
+    // During a view load, defer rendering; the outer render replaces the content
+    // afterwards, so rendering it here would be immediately overwritten.
+    if (renderingView) {
+      lastRequestFailure = { token: currentRenderToken, err };
+      return;
+    }
+    showRequestError(err);
     return;
   }
   toast(err.message || '操作失败', true);
@@ -433,7 +473,7 @@ function classSwitcher() {
       state.history.editingId = null;
       state.editingToday = false;
       state.duty.editing = false;
-      await refreshContent();
+      await refreshContent({ loading: true });
       await refreshAnnouncements({ popup: true });
     });
     return select;
@@ -532,7 +572,7 @@ function navigateTo(view, sub) {
   state.history.editingId = null;
   state.duty.editing = false;
   refreshSidebarNav();
-  void refreshContent();
+  void refreshContent({ loading: true });
 }
 
 function sideItem(entry) {
@@ -3580,7 +3620,8 @@ async function render() {
     return;
   }
 
-  viewToken += 1;
+  const token = ++viewToken;
+  currentRenderToken = token;
   if (state.duty.codeTimer) {
     clearInterval(state.duty.codeTimer);
     state.duty.codeTimer = null;
@@ -3593,21 +3634,34 @@ async function render() {
   app.replaceChildren(h('div', { class: 'app-shell' }, sidebar(), main));
 
   content.append(loadingBlock());
+  let failure = null;
+  renderingView = true;
   try {
     await renderViewInto(content);
   } catch (err) {
-    handleError(err);
+    if (isRequestFailure(err)) failure = err;
+    else handleError(err);
   } finally {
-    content.querySelectorAll('.loading-block').forEach((node) => node.remove());
+    renderingView = false;
   }
-  content.append(footerEl());
+  content.querySelectorAll('.loading-block').forEach((node) => node.remove());
+  const absorbed = lastRequestFailure && lastRequestFailure.token === token ? lastRequestFailure.err : null;
+  if (absorbed) lastRequestFailure = null;
+  const pending = failure || absorbed;
+  if (pending) {
+    content.replaceChildren(requestErrorState(pending));
+    toast(pending.message || '请求失败', true);
+  } else {
+    content.append(footerEl());
+  }
   refreshSidebarNav();
   updateTopBarTitle();
 }
 
-/** Re-render only the view area, without rebuilding the shell or showing a spinner. */
-async function refreshContent() {
+/** Re-render only the view area. Navigation can show a spinner; post-actions stay silent. */
+async function refreshContent({ loading = false } = {}) {
   const token = ++viewToken;
+  currentRenderToken = token;
   if (state.duty.codeTimer) {
     clearInterval(state.duty.codeTimer);
     state.duty.codeTimer = null;
@@ -3617,14 +3671,28 @@ async function refreshContent() {
     await render();
     return;
   }
+  if (loading) content.replaceChildren(loadingBlock());
   const box = h('div', { class: 'view-body' });
+  let failure = null;
+  renderingView = true;
   try {
     await renderViewInto(box);
   } catch (err) {
-    handleError(err);
+    if (isRequestFailure(err)) failure = err;
+    else handleError(err);
+  } finally {
+    renderingView = false;
   }
   if (token !== viewToken) return;
-  content.replaceChildren(box, footerEl());
+  const absorbed = lastRequestFailure && lastRequestFailure.token === token ? lastRequestFailure.err : null;
+  if (absorbed) lastRequestFailure = null;
+  const pending = failure || absorbed;
+  if (pending) {
+    box.replaceChildren(requestErrorState(pending));
+    toast(pending.message || '请求失败', true);
+  }
+  content.replaceChildren(box);
+  if (!pending) content.append(footerEl());
   refreshSidebarNav();
   updateTopBarTitle();
 }
@@ -3698,7 +3766,12 @@ async function boot() {
     await render();
     await refreshAnnouncements({ popup: true });
   } catch (err) {
-    toast(err.message || '加载失败', true);
+    if (isRequestFailure(err)) {
+      app.replaceChildren(h('div', { class: 'centered-page' }, h('div', { class: 'panel' }, requestErrorState(err))));
+      toast(err.message || '加载失败', true);
+    } else {
+      toast(err.message || '加载失败', true);
+    }
   }
 }
 
