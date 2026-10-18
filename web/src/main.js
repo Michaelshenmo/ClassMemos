@@ -92,11 +92,18 @@ let currentRenderToken = 0;
 let renderingView = false;
 
 function isRequestFailure(err) {
-  return !err || err.status === undefined || err.status >= 500;
+  return !err || err.status === undefined || err.status >= 400;
+}
+
+function requestFailureMessage(err) {
+  if (err && typeof err.status === 'number' && err.status >= 400) {
+    return `请求失败（${err.status}）`;
+  }
+  return (err && err.message) || '请求失败，请检查网络后重试';
 }
 
 function requestErrorState(err) {
-  const message = (err && err.message) || '请求失败，请检查网络后重试';
+  const message = requestFailureMessage(err);
   return h(
     'div',
     { class: 'request-error' },
@@ -114,7 +121,7 @@ function requestErrorState(err) {
 function showRequestError(err) {
   const content = document.querySelector('.app-main .view-content');
   if (content) content.replaceChildren(requestErrorState(err));
-  toast((err && err.message) || '请求失败', true);
+  toast(requestFailureMessage(err), true);
 }
 
 function handleError(err) {
@@ -3650,7 +3657,7 @@ async function render() {
   const pending = failure || absorbed;
   if (pending) {
     content.replaceChildren(requestErrorState(pending));
-    toast(pending.message || '请求失败', true);
+    toast(requestFailureMessage(pending), true);
   } else {
     content.append(footerEl());
   }
@@ -3689,7 +3696,7 @@ async function refreshContent({ loading = false } = {}) {
   const pending = failure || absorbed;
   if (pending) {
     box.replaceChildren(requestErrorState(pending));
-    toast(pending.message || '请求失败', true);
+    toast(requestFailureMessage(pending), true);
   }
   content.replaceChildren(box);
   if (!pending) content.append(footerEl());
@@ -3768,7 +3775,7 @@ async function boot() {
   } catch (err) {
     if (isRequestFailure(err)) {
       app.replaceChildren(h('div', { class: 'centered-page' }, h('div', { class: 'panel' }, requestErrorState(err))));
-      toast(err.message || '加载失败', true);
+      toast(requestFailureMessage(err), true);
     } else {
       toast(err.message || '加载失败', true);
     }
