@@ -2,6 +2,7 @@ import './material.js';
 
 import { api } from './api.js';
 import { h, toast, applyStoredTheme } from './ui.js';
+import { iconEl } from './icons.js';
 
 applyStoredTheme();
 
@@ -62,7 +63,7 @@ const errorText = h('p', { class: 'error-text' });
 const submitBtn = h(
   'md-filled-button',
   { type: 'submit' },
-  h('md-icon', { slot: 'icon', text: 'rocket_launch' }),
+  iconEl({ slot: 'icon', text: 'rocket_launch' }),
   '完成初始化'
 );
 
@@ -125,7 +126,7 @@ const panel = h(
   h(
     'div',
     { class: 'brand', style: { marginBottom: '18px' } },
-    h('div', { class: 'brand-logo' }, h('md-icon', { text: 'event_note' })),
+    h('div', { class: 'brand-logo' }, iconEl({ text: 'event_note' })),
     h(
       'div',
       { class: 'brand-text' },

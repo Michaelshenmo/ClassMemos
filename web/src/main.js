@@ -2,6 +2,7 @@ import './material.js';
 
 import { api } from './api.js';
 import { renderMarkdown } from './markdown.js';
+import { iconEl } from './icons.js';
 import {
   h,
   toast,
@@ -35,6 +36,9 @@ const state = {
   history: { items: [], page: 1, pageSize: 20, total: 0, from: '', to: '', expanded: new Set(), editingId: null },
   announcements: [],
   unreadCount: 0,
+  announcementTimer: null,
+  announcementPolling: false,
+  importantDialogOpen: false,
   duty: {
     view: 'display',
     date: '',
@@ -107,12 +111,12 @@ function requestErrorState(err) {
   return h(
     'div',
     { class: 'request-error' },
-    h('md-icon', { class: 'request-error-icon', text: 'wifi_off' }),
+    iconEl({ class: 'request-error-icon', text: 'wifi_off' }),
     h('p', { class: 'request-error-message', text: message }),
     h(
       'md-filled-button',
       { '@click': () => window.location.reload() },
-      h('md-icon', { slot: 'icon', text: 'refresh' }),
+      iconEl({ slot: 'icon', text: 'refresh' }),
       '刷新页面'
     )
   );
@@ -153,7 +157,7 @@ function loadingBlock(label = '加载中…') {
 }
 
 function emptyState(icon, text) {
-  return h('div', { class: 'empty-state' }, h('md-icon', { text: icon }), h('p', { text }));
+  return h('div', { class: 'empty-state' }, iconEl({ text: icon }), h('p', { text }));
 }
 
 /* ------------------------------- Dialogs ------------------------------- */
@@ -321,7 +325,7 @@ function renderLogin() {
   const submit = h(
     'md-filled-button',
     { type: 'submit' },
-    h('md-icon', { slot: 'icon', text: 'login' }),
+    iconEl({ slot: 'icon', text: 'login' }),
     '登录'
   );
 
@@ -353,7 +357,7 @@ function renderLogin() {
     h(
       'div',
       { class: 'brand', style: { marginBottom: '20px' } },
-      h('div', { class: 'brand-logo' }, h('md-icon', { text: 'event_note' })),
+      h('div', { class: 'brand-logo' }, iconEl({ text: 'event_note' })),
       h(
         'div',
         { class: 'brand-text' },
@@ -425,7 +429,7 @@ function openProfileDialog() {
         }
       }
     },
-    h('md-icon', { slot: 'icon', text: 'lock_reset' }),
+    iconEl({ slot: 'icon', text: 'lock_reset' }),
     '修改密码'
   );
 
@@ -440,7 +444,7 @@ function openProfileDialog() {
       infoRow('姓名', me.displayName || '—'),
       infoRow(
         '用户组',
-        h('span', { class: 'profile-role' }, h('md-icon', { text: me.group?.icon || 'person' }), me.group?.name || '未分组')
+        h('span', { class: 'profile-role' }, iconEl({ text: me.group?.icon || 'person' }), me.group?.name || '未分组')
       ),
       infoRow('所在班级', classNodes.length ? h('div', { class: 'profile-classes' }, classNodes) : '未分配'),
       infoRow('设备 SN', me.deviceSn || '—'),
@@ -486,7 +490,7 @@ function classSwitcher() {
     return select;
   }
   if (cls) {
-    return h('span', { class: 'class-pill' }, h('md-icon', { text: 'class' }), cls.name);
+    return h('span', { class: 'class-pill' }, iconEl({ text: 'class' }), cls.name);
   }
   return null;
 }
@@ -582,6 +586,15 @@ function navigateTo(view, sub) {
   void refreshContent({ loading: true });
 }
 
+function unreadBadge() {
+  const count = state.unreadCount;
+  return h('span', {
+    class: 'red-dot',
+    text: String(count),
+    title: `${count} 条未读公告`
+  });
+}
+
 function sideItem(entry) {
   const active = state.view === entry.key;
   const btn = h(
@@ -592,11 +605,11 @@ function sideItem(entry) {
       'data-nav': entry.key,
       '@click': () => navigateTo(entry.key)
     },
-    h('md-icon', { text: entry.icon }),
+    iconEl({ text: entry.icon }),
     h('span', { class: 'side-label', text: entry.label })
   );
   if (entry.key === 'announcements' && state.unreadCount > 0) {
-    btn.append(h('span', { class: 'red-dot', title: `${state.unreadCount} 条未读公告` }));
+    btn.append(unreadBadge());
   }
   return btn;
 }
@@ -616,9 +629,9 @@ function sideGroup(entry, children) {
         navigateTo(first.key, first.sub);
       }
     },
-    h('md-icon', { text: entry.icon }),
+    iconEl({ text: entry.icon }),
     h('span', { class: 'side-label', text: entry.label }),
-    h('md-icon', { class: 'side-chevron', text: 'expand_more' })
+    iconEl({ class: 'side-chevron', text: 'expand_more' })
   );
 
   const inner = h('div', { class: 'side-sub-inner' });
@@ -633,7 +646,7 @@ function sideGroup(entry, children) {
           'data-nav': `${child.key}:${child.sub}`,
           '@click': () => navigateTo(child.key, child.sub)
         },
-        h('md-icon', { text: child.icon }),
+        iconEl({ text: child.icon }),
         h('span', { class: 'side-label', text: child.label })
       )
     );
@@ -700,9 +713,7 @@ function refreshSidebarNav() {
       const ann = nav.querySelector('.side-item[data-nav="announcements"]');
       if (ann) {
         ann.querySelector('.red-dot')?.remove();
-        if (state.unreadCount > 0) {
-          ann.append(h('span', { class: 'red-dot', title: `${state.unreadCount} 条未读公告` }));
-        }
+        if (state.unreadCount > 0) ann.append(unreadBadge());
       }
     }
   }
@@ -719,8 +730,7 @@ function toggleSidebar(button) {
   if (aside) aside.classList.toggle('collapsed', state.sidebarCollapsed);
   if (button) {
     button.title = state.sidebarCollapsed ? '展开侧边栏' : '折叠侧边栏';
-    const icon = button.querySelector('md-icon');
-    if (icon) icon.textContent = state.sidebarCollapsed ? 'chevron_right' : 'chevron_left';
+    button.replaceChildren(iconEl({ text: state.sidebarCollapsed ? 'chevron_right' : 'chevron_left' }));
   }
 }
 
@@ -731,10 +741,10 @@ function sidebarFooter() {
       title: '切换主题（跟随系统 / 浅色 / 深色）',
       '@click': (e) => {
         const next = cycleTheme();
-        e.currentTarget.querySelector('md-icon').textContent = themeIcon(next);
+        e.currentTarget.replaceChildren(iconEl({ text: themeIcon(next) }));
       }
     },
-    h('md-icon', { text: themeIcon(getTheme()) })
+    iconEl({ text: themeIcon(getTheme()) })
   );
 
   const me = state.me;
@@ -753,7 +763,7 @@ function sidebarFooter() {
         }
       }
     },
-    h('md-icon', { text: me.group?.icon || 'person' }),
+    iconEl({ text: me.group?.icon || 'person' }),
     h('span', { class: 'user-name', text: `${me.displayName || me.username}` })
   );
 
@@ -768,7 +778,7 @@ function sidebarFooter() {
         renderLogin();
       }
     },
-    h('md-icon', { text: 'logout' })
+    iconEl({ text: 'logout' })
   );
 
   return h('div', { class: 'sidebar-footer' }, themeButton, userChip, logout);
@@ -786,7 +796,7 @@ function sidebar() {
       title: collapsed ? '展开侧边栏' : '折叠侧边栏',
       '@click': (e) => toggleSidebar(e.currentTarget)
     },
-    h('md-icon', { text: collapsed ? 'chevron_right' : 'chevron_left' })
+    iconEl({ text: collapsed ? 'chevron_right' : 'chevron_left' })
   );
 
   return h(
@@ -798,7 +808,7 @@ function sidebar() {
       h(
         'div',
         { class: 'brand' },
-        h('div', { class: 'brand-logo' }, h('md-icon', { text: 'event_note' })),
+        h('div', { class: 'brand-logo' }, iconEl({ text: 'event_note' })),
         h(
           'div',
           { class: 'brand-text' },
@@ -827,9 +837,7 @@ function updateUnreadDot() {
   const btn = document.querySelector('.side-item[data-nav="announcements"]');
   if (!btn) return;
   btn.querySelector('.red-dot')?.remove();
-  if (state.unreadCount > 0) {
-    btn.append(h('span', { class: 'red-dot', title: `${state.unreadCount} 条未读公告` }));
-  }
+  if (state.unreadCount > 0) btn.append(unreadBadge());
 }
 
 function footerEl() {
@@ -849,7 +857,7 @@ function renderMemoContent(memo) {
           'div',
           { class: 'memo-item' },
           item.subject
-            ? h('div', { class: 'memo-item-head' }, h('md-icon', { text: 'assignment' }), h('span', { class: 'memo-subject', text: item.subject }))
+            ? h('div', { class: 'memo-item-head' }, iconEl({ text: 'assignment' }), h('span', { class: 'memo-subject', text: item.subject }))
             : null,
           h('p', { class: 'memo-content', text: item.content })
         )
@@ -894,7 +902,7 @@ function memoEditor(initial, { onSave, onCancel }) {
             renderItems();
           }
         },
-        h('md-icon', { text: 'delete' })
+        iconEl({ text: 'delete' })
       );
       itemsWrap.append(h('div', { class: 'editor-item' }, subject, content, remove));
     });
@@ -909,7 +917,7 @@ function memoEditor(initial, { onSave, onCancel }) {
         renderItems();
       }
     },
-    h('md-icon', { slot: 'icon', text: 'add' }),
+    iconEl({ slot: 'icon', text: 'add' }),
     '添加作业'
   );
 
@@ -931,7 +939,7 @@ function memoEditor(initial, { onSave, onCancel }) {
           note: note.value.trim()
         })
     },
-    h('md-icon', { slot: 'icon', text: 'save' }),
+    iconEl({ slot: 'icon', text: 'save' }),
     '保存'
   );
 
@@ -973,7 +981,7 @@ async function renderToday(main) {
   const header = h(
     'div',
     { class: 'card-head' },
-    h('md-icon', { text: 'today' }),
+    iconEl({ text: 'today' }),
     h('h3', { text: `${cls.name} · 今日备忘录` }),
     h('div', { class: 'spacer' }),
     canEdit && !state.editingToday
@@ -985,7 +993,7 @@ async function renderToday(main) {
               refreshContent();
             }
           },
-          h('md-icon', { slot: 'icon', text: memo ? 'edit' : 'add' }),
+          iconEl({ slot: 'icon', text: memo ? 'edit' : 'add' }),
           memo ? '编辑' : '设置今日备忘录'
         )
       : null
@@ -1017,7 +1025,7 @@ async function renderToday(main) {
       h(
         'div',
         { class: 'memo-meta' },
-        h('span', { class: 'memo-date-badge' }, h('md-icon', { text: 'calendar_today', style: { fontSize: '18px' } }), formatDay(memo.date)),
+        h('span', { class: 'memo-date-badge' }, iconEl({ text: 'calendar_today', style: { fontSize: '18px' } }), formatDay(memo.date)),
         h('span', { text: `最后更新：${formatDate(memo.updatedAt)}` }),
         memo.authorName ? h('span', { text: `编辑者：${memo.authorName}` }) : null
       ),
@@ -1034,7 +1042,7 @@ function historyRow(memo) {
   const cls = currentClass();
   const expanded = state.history.expanded.has(memo.id);
 
-  const chevron = h('md-icon', { text: expanded ? 'expand_more' : 'chevron_right' });
+  const chevron = iconEl({ text: expanded ? 'expand_more' : 'chevron_right' });
   const countPill = h('span', { class: 'count-pill', text: `${(memo.items || []).length} 项作业` });
 
   const body = h('div', { class: `history-body${expanded ? '' : ' hidden'}` });
@@ -1081,7 +1089,7 @@ function historyRow(memo) {
               renderBody();
             }
           },
-          h('md-icon', { slot: 'icon', text: 'edit' }),
+          iconEl({ slot: 'icon', text: 'edit' }),
           '修改'
         )
       );
@@ -1106,7 +1114,7 @@ function historyRow(memo) {
               }
             }
           },
-          h('md-icon', { slot: 'icon', text: 'delete' }),
+          iconEl({ slot: 'icon', text: 'delete' }),
           '删除'
         )
       );
@@ -1134,7 +1142,7 @@ function historyRow(memo) {
       }
     },
     chevron,
-    h('md-icon', { text: 'event_note' }),
+    iconEl({ text: 'event_note' }),
     h('span', { class: 'history-date', text: formatDay(memo.date) }),
     countPill
   );
@@ -1180,7 +1188,7 @@ async function renderHistory(main) {
         refreshContent();
       }
     },
-    h('md-icon', { slot: 'icon', text: 'filter_alt' }),
+    iconEl({ slot: 'icon', text: 'filter_alt' }),
     '筛选'
   );
   const reset = h(
@@ -1199,7 +1207,7 @@ async function renderHistory(main) {
   const card = h(
     'section',
     { class: 'card' },
-    h('div', { class: 'card-head' }, h('md-icon', { text: 'history' }), h('h3', { text: `${cls.name} · 历史备忘录` })),
+    h('div', { class: 'card-head' }, iconEl({ text: 'history' }), h('h3', { text: `${cls.name} · 历史备忘录` })),
     h('div', { class: 'filter-bar' }, from, to, query, reset)
   );
 
@@ -1225,7 +1233,7 @@ function pagination(page, totalPages, onChange) {
     h(
       'md-outlined-button',
       { disabled: page <= 1, '@click': () => onChange(page - 1) },
-      h('md-icon', { slot: 'icon', text: 'chevron_left' }),
+      iconEl({ slot: 'icon', text: 'chevron_left' }),
       '上一页'
     ),
     h('span', { class: 'muted', text: `第 ${page} / ${totalPages} 页` }),
@@ -1233,7 +1241,7 @@ function pagination(page, totalPages, onChange) {
       'md-outlined-button',
       { disabled: page >= totalPages, '@click': () => onChange(page + 1) },
       '下一页',
-      h('md-icon', { slot: 'icon', text: 'chevron_right' })
+      iconEl({ slot: 'icon', text: 'chevron_right' })
     )
   );
 }
@@ -1404,7 +1412,7 @@ function openAnnouncementDialog(item) {
         'div',
         { slot: 'headline' },
         item.important
-          ? h('span', { class: 'headline-important' }, h('md-icon', { text: 'priority_high' }), '重要公告')
+          ? h('span', { class: 'headline-important' }, iconEl({ text: 'priority_high' }), '重要公告')
           : '班级公告'
       ),
       h(
@@ -1426,7 +1434,55 @@ function openAnnouncementDialog(item) {
   });
 }
 
-async function refreshAnnouncements({ popup = false } = {}) {
+function openImportantAnnouncementsDialog(items) {
+  return new Promise((resolve) => {
+    const content = h('div', { slot: 'content', class: 'announcement-dialog' });
+    items.forEach((item, index) => {
+      content.append(
+        h(
+          'div',
+          { class: 'important-item' },
+          h('h3', { class: 'announcement-dialog-title', text: item.title }),
+          h('div', {
+            class: 'announcement-meta',
+            text: `${item.authorName || '未知'} · ${formatDate(item.createdAt)}`
+          }),
+          renderAnnouncementContent(item)
+        )
+      );
+      if (index < items.length - 1) {
+        content.append(h('md-divider', { style: { margin: '16px 0' } }));
+      }
+    });
+
+    const dlg = h(
+      'md-dialog',
+      {},
+      h(
+        'div',
+        { slot: 'headline' },
+        h(
+          'span',
+          { class: 'headline-important' },
+          iconEl({ text: 'priority_high' }),
+          `重要公告（${items.length}）`
+        )
+      ),
+      content,
+      h('div', { slot: 'actions' }, h('md-filled-button', { '@click': () => dlg.close('ok') }, '我知道了'))
+    );
+    document.body.append(dlg);
+    dlg.addEventListener('closed', () => {
+      dlg.remove();
+      for (const item of items) markAnnouncementRead(item);
+      resolve();
+      if (state.view === 'announcements') refreshContent();
+    });
+    dlg.show();
+  });
+}
+
+async function refreshAnnouncements({ popup = false, silent = false } = {}) {
   const cls = currentClass();
   if (!cls) {
     state.announcements = [];
@@ -1438,19 +1494,43 @@ async function refreshAnnouncements({ popup = false } = {}) {
   try {
     data = await api.announcements(cls.id);
   } catch (err) {
-    handleError(err);
+    if (!silent) handleError(err);
     return;
   }
   state.announcements = data.items || [];
   state.unreadCount = data.unreadCount || 0;
   updateUnreadDot();
 
-  if (popup) {
+  if (popup && !state.importantDialogOpen) {
     const pending = state.announcements.filter((a) => a.important && !a.read);
-    for (const item of pending) {
-      await openAnnouncementDialog(item);
+    if (!pending.length) return;
+    // Do not interrupt another open dialog; the next poll will retry.
+    if (document.querySelector('md-dialog[open]')) return;
+    state.importantDialogOpen = true;
+    try {
+      await openImportantAnnouncementsDialog(pending);
+    } finally {
+      state.importantDialogOpen = false;
     }
   }
+}
+
+function startAnnouncementPolling() {
+  if (state.announcementTimer) return;
+  const check = async () => {
+    if (!state.auth || !currentClass() || state.announcementPolling || state.importantDialogOpen) return;
+    state.announcementPolling = true;
+    try {
+      await refreshAnnouncements({ popup: true, silent: true });
+    } finally {
+      state.announcementPolling = false;
+    }
+  };
+  state.announcementTimer = setInterval(check, 10000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void check();
+  });
+  window.addEventListener('focus', () => void check());
 }
 
 async function renderAnnouncements(main) {
@@ -1465,14 +1545,14 @@ async function renderAnnouncements(main) {
   const head = h(
     'div',
     { class: 'card-head' },
-    h('md-icon', { text: 'campaign' }),
+    iconEl({ text: 'campaign' }),
     h('h3', { text: `${cls.name} · 公告` }),
     h('div', { class: 'spacer' }),
     can('announce.publish')
       ? h(
           'md-filled-button',
           { '@click': () => announcementDialog(null) },
-          h('md-icon', { slot: 'icon', text: 'add' }),
+          iconEl({ slot: 'icon', text: 'add' }),
           '发布公告'
         )
       : null
@@ -1495,7 +1575,7 @@ async function renderAnnouncements(main) {
                 announcementDialog(item);
               }
             },
-            h('md-icon', { text: 'edit' })
+            iconEl({ text: 'edit' })
           )
         );
         const canDelete = item.authorId === state.me.id || can('announce.delete_others');
@@ -1525,7 +1605,7 @@ async function renderAnnouncements(main) {
                   }
                 }
               },
-              h('md-icon', { text: 'delete' })
+              iconEl({ text: 'delete' })
             )
           );
         }
@@ -1543,7 +1623,7 @@ async function renderAnnouncements(main) {
           h(
             'div',
             { class: 'announcement-head' },
-            item.important ? h('md-icon', { class: 'important-icon', text: 'priority_high' }) : null,
+            item.important ? iconEl({ class: 'important-icon', text: 'priority_high' }) : null,
             h('h4', { class: 'announcement-title', text: item.title }),
             item.read ? null : h('span', { class: 'unread-badge', text: '未读' }),
             actions
@@ -1599,8 +1679,6 @@ async function renderDuty(main) {
     d.draftSelected[m.studentId] = true;
     d.draftTasks[m.studentId] = m.taskId || '';
   });
-  if (!d.canManage && d.view !== 'display') d.view = 'display';
-
   // Fall back if the persisted sub-view is no longer permitted.
   const allowedViews = new Set(['display']);
   if (can('duty.edit_today')) allowedViews.add('settings');
@@ -1707,13 +1785,13 @@ function renderDutyDisplay(main) {
     h(
       'div',
       { class: 'card-head' },
-      h('md-icon', { text: 'cleaning_services' }),
+      iconEl({ text: 'cleaning_services' }),
       h('h3', { text: '今日值日生' }),
       h('div', { class: 'spacer' }),
       h(
         'span',
         { class: 'memo-date-badge' },
-        h('md-icon', { text: 'calendar_today', style: { fontSize: '18px' } }),
+        iconEl({ text: 'calendar_today', style: { fontSize: '18px' } }),
         formatDay(d.date)
       )
     )
@@ -1762,7 +1840,7 @@ function renderDutyDisplay(main) {
     const button = h(
       'md-filled-button',
       { class: 'duty-attend-btn', disabled: true, '@click': () => openAttendanceDialog() },
-      h('md-icon', { slot: 'icon', text: 'task_alt' }),
+      iconEl({ slot: 'icon', text: 'task_alt' }),
       '考勤并标记为达标'
     );
     card.append(h('div', { class: 'editor-actions', style: { marginTop: '18px' } }, button));
@@ -1787,7 +1865,7 @@ function renderDutySettings(main) {
   const head = h(
     'div',
     { class: 'card-head' },
-    h('md-icon', { text: 'edit_note' }),
+    iconEl({ text: 'edit_note' }),
     h('h3', { text: '值日生设置' }),
     h('div', { class: 'spacer' }),
     d.editing
@@ -1800,7 +1878,7 @@ function renderDutySettings(main) {
               refreshContent();
             }
           },
-          h('md-icon', { slot: 'icon', text: 'edit' }),
+          iconEl({ slot: 'icon', text: 'edit' }),
           '编辑值日生'
         )
   );
@@ -1891,7 +1969,7 @@ function renderDutySettings(main) {
               }
             }
           },
-          h('md-icon', { slot: 'icon', text: 'check' }),
+          iconEl({ slot: 'icon', text: 'check' }),
           '确定'
         ),
         h(
@@ -1953,7 +2031,7 @@ function renderDutySettings(main) {
               }
             }
           },
-          h('md-icon', { slot: 'icon', text: 'save' }),
+          iconEl({ slot: 'icon', text: 'save' }),
           '保存'
         )
       )
@@ -2040,7 +2118,7 @@ function openGroupPresetDialog(existing) {
         }
       }
     },
-    h('md-icon', { slot: 'icon', text: 'save' }),
+    iconEl({ slot: 'icon', text: 'save' }),
     '保存'
   );
 
@@ -2079,7 +2157,7 @@ async function renderDutyGroups(main) {
     ? h(
         'md-filled-button',
         { '@click': () => openGroupPresetDialog(null) },
-        h('md-icon', { slot: 'icon', text: 'group_add' }),
+        iconEl({ slot: 'icon', text: 'group_add' }),
         '新增值日组'
       )
     : null;
@@ -2087,7 +2165,7 @@ async function renderDutyGroups(main) {
   const card = h(
     'section',
     { class: 'card' },
-    h('div', { class: 'card-head' }, h('md-icon', { text: 'groups' }), h('h3', { text: '值日组预设' }), h('div', { class: 'spacer' }), add)
+    h('div', { class: 'card-head' }, iconEl({ text: 'groups' }), h('h3', { text: '值日组预设' }), h('div', { class: 'spacer' }), add)
   );
 
   if (!groups.length) {
@@ -2098,8 +2176,8 @@ async function renderDutyGroups(main) {
     groups.forEach((g) => {
       const summary = g.members.map((m) => `${m.name}${m.taskName ? `（${m.taskName}）` : ''}`).join('、') || '无成员';
       const children = [
-        h('md-icon', { class: 'drag-handle', text: 'drag_indicator' }),
-        h('md-icon', { text: 'groups' }),
+        iconEl({ class: 'drag-handle', text: 'drag_indicator' }),
+        iconEl({ text: 'groups' }),
         h(
           'div',
           { class: 'book-row-info' },
@@ -2109,7 +2187,7 @@ async function renderDutyGroups(main) {
       ];
       if (canEdit) {
         children.push(
-          h('md-icon-button', { title: '编辑', '@click': () => openGroupPresetDialog(g) }, h('md-icon', { text: 'edit' })),
+          h('md-icon-button', { title: '编辑', '@click': () => openGroupPresetDialog(g) }, iconEl({ text: 'edit' })),
           h(
             'md-icon-button',
             {
@@ -2126,7 +2204,7 @@ async function renderDutyGroups(main) {
                 }
               }
             },
-            h('md-icon', { text: 'delete' })
+            iconEl({ text: 'delete' })
           )
         );
       }
@@ -2216,14 +2294,14 @@ function renderDutyPresets(main) {
         }
       }
     },
-    h('md-icon', { slot: 'icon', text: 'add' }),
+    iconEl({ slot: 'icon', text: 'add' }),
     '添加'
   );
 
   const card = h(
     'section',
     { class: 'card' },
-    h('div', { class: 'card-head' }, h('md-icon', { text: 'tune' }), h('h3', { text: '任务预设' })),
+    h('div', { class: 'card-head' }, iconEl({ text: 'tune' }), h('h3', { text: '任务预设' })),
     h('div', { class: 'filter-bar' }, input, add)
   );
 
@@ -2236,8 +2314,8 @@ function renderDutyPresets(main) {
       const row = h(
         'div',
         { class: 'book-row' },
-        h('md-icon', { class: 'drag-handle', text: 'drag_indicator' }),
-        h('md-icon', { text: 'label' }),
+        iconEl({ class: 'drag-handle', text: 'drag_indicator' }),
+        iconEl({ text: 'label' }),
         h('div', { class: 'book-row-info' }, h('div', { class: 'book-row-title', text: p.name })),
         h(
           'md-icon-button',
@@ -2255,7 +2333,7 @@ function renderDutyPresets(main) {
               }
             }
           },
-          h('md-icon', { text: 'delete' })
+          iconEl({ text: 'delete' })
         )
       );
       row.dataset.id = p.id;
@@ -2339,7 +2417,7 @@ async function renderDutyRecords(main) {
             }
           }
         },
-        h('md-icon', { slot: 'icon', text: 'download' }),
+        iconEl({ slot: 'icon', text: 'download' }),
         '导出 XLSX'
       )
     : null;
@@ -2347,7 +2425,7 @@ async function renderDutyRecords(main) {
   const card = h(
     'section',
     { class: 'card' },
-    h('div', { class: 'card-head' }, h('md-icon', { text: 'fact_check' }), h('h3', { text: '考勤记录' }), h('div', { class: 'spacer' }), exportBtn)
+    h('div', { class: 'card-head' }, iconEl({ text: 'fact_check' }), h('h3', { text: '考勤记录' }), h('div', { class: 'spacer' }), exportBtn)
   );
 
   if (!groups.length) {
@@ -2385,7 +2463,7 @@ async function renderDutyRecords(main) {
               h(
                 'div',
                 { class: 'actions' },
-                h('md-icon-button', { title: '编辑', '@click': () => openDutyRecordDialog(entry) }, h('md-icon', { text: 'edit' })),
+                h('md-icon-button', { title: '编辑', '@click': () => openDutyRecordDialog(entry) }, iconEl({ text: 'edit' })),
                 h(
                   'md-icon-button',
                   {
@@ -2402,7 +2480,7 @@ async function renderDutyRecords(main) {
                       }
                     }
                   },
-                  h('md-icon', { text: 'delete' })
+                  iconEl({ text: 'delete' })
                 )
               )
             )
@@ -2515,14 +2593,14 @@ async function renderDutyConfig(main) {
         }
       }
     },
-    h('md-icon', { slot: 'icon', text: 'save' }),
+    iconEl({ slot: 'icon', text: 'save' }),
     '保存设置'
   );
 
   const card = h(
     'section',
     { class: 'card' },
-    h('div', { class: 'card-head' }, h('md-icon', { text: 'settings' }), h('h3', { text: '考勤设置' })),
+    h('div', { class: 'card-head' }, iconEl({ text: 'settings' }), h('h3', { text: '考勤设置' })),
     h(
       'div',
       { class: 'duty-config-form' },
@@ -2575,7 +2653,7 @@ async function renderDutyCode(main) {
     h(
       'section',
       { class: 'card' },
-      h('div', { class: 'card-head' }, h('md-icon', { text: 'qr_code_2' }), h('h3', { text: '考勤动态码' })),
+      h('div', { class: 'card-head' }, iconEl({ text: 'qr_code_2' }), h('h3', { text: '考勤动态码' })),
       h('p', { class: 'muted', text: '将该动态码提供给考勤人员，每 30 秒自动刷新。' }),
       dial
     )
@@ -2774,7 +2852,7 @@ async function renderUsers(main) {
     ? h(
         'md-filled-button',
         { '@click': () => openUserDialog(null, refresh) },
-        h('md-icon', { slot: 'icon', text: 'person_add' }),
+        iconEl({ slot: 'icon', text: 'person_add' }),
         '添加用户'
       )
     : null;
@@ -2782,14 +2860,14 @@ async function renderUsers(main) {
     ? h(
         'md-outlined-button',
         { '@click': () => fileInput.click() },
-        h('md-icon', { slot: 'icon', text: 'upload_file' }),
+        iconEl({ slot: 'icon', text: 'upload_file' }),
         '导入'
       )
     : null;
   const exportButton = h(
     'md-outlined-button',
     { '@click': () => exportUsersCsv() },
-    h('md-icon', { slot: 'icon', text: 'download' }),
+    iconEl({ slot: 'icon', text: 'download' }),
     '导出'
   );
 
@@ -2802,7 +2880,7 @@ async function renderUsers(main) {
     h(
       'div',
       { class: 'card-head' },
-      h('md-icon', { text: 'group' }),
+      iconEl({ text: 'group' }),
       title,
       h('div', { class: 'spacer' }),
       h('div', { class: 'actions' }, importButton, exportButton, addButton, fileInput)
@@ -2882,7 +2960,7 @@ async function renderUsers(main) {
       const actions = h('div', { class: 'actions' });
       if (manageable) {
         actions.append(
-          h('md-icon-button', { title: '编辑', '@click': () => openUserDialog(user, applyUserSaved) }, h('md-icon', { text: 'edit' }))
+          h('md-icon-button', { title: '编辑', '@click': () => openUserDialog(user, applyUserSaved) }, iconEl({ text: 'edit' }))
         );
       }
       if (manageable && !user.isRoot && user.id !== state.me.id) {
@@ -2908,7 +2986,7 @@ async function renderUsers(main) {
                 }
               }
             },
-            h('md-icon', { text: 'delete' })
+            iconEl({ text: 'delete' })
           )
         );
       }
@@ -2921,7 +2999,7 @@ async function renderUsers(main) {
           h(
             'span',
             { class: 'user-group-cell' },
-            h('md-icon', { text: user.group?.icon || 'person' }),
+            iconEl({ text: user.group?.icon || 'person' }),
             user.group?.name || '未分组'
           )
         ),
@@ -3129,14 +3207,14 @@ async function renderGroups(main) {
   const add = h(
     'md-filled-button',
     { '@click': () => openGroupDialog(null) },
-    h('md-icon', { slot: 'icon', text: 'add' }),
+    iconEl({ slot: 'icon', text: 'add' }),
     '添加用户组'
   );
 
   const card = h(
     'section',
     { class: 'card' },
-    h('div', { class: 'card-head' }, h('md-icon', { text: 'workspaces' }), h('h3', { text: '用户组管理' }), h('div', { class: 'spacer' }), add)
+    h('div', { class: 'card-head' }, iconEl({ text: 'workspaces' }), h('h3', { text: '用户组管理' }), h('div', { class: 'spacer' }), add)
   );
 
   if (!groups.length) {
@@ -3153,8 +3231,8 @@ async function renderGroups(main) {
         classNames.length ? ` · 默认班级：${classNames.join('、')}` : ''
       }`;
       const children = [
-        h('md-icon', { class: 'drag-handle', text: 'drag_indicator' }),
-        h('md-icon', { text: g.icon || 'groups' }),
+        iconEl({ class: 'drag-handle', text: 'drag_indicator' }),
+        iconEl({ text: g.icon || 'groups' }),
         h(
           'div',
           { class: 'book-row-info' },
@@ -3166,7 +3244,7 @@ async function renderGroups(main) {
           ),
           h('div', { class: 'book-row-sub', text: summary })
         ),
-        h('md-icon-button', { title: '编辑', '@click': () => openGroupDialog(g) }, h('md-icon', { text: 'edit' }))
+        h('md-icon-button', { title: '编辑', '@click': () => openGroupDialog(g) }, iconEl({ text: 'edit' }))
       ];
       if (!g.builtin) {
         children.push(
@@ -3186,7 +3264,7 @@ async function renderGroups(main) {
                 }
               }
             },
-            h('md-icon', { text: 'delete' })
+            iconEl({ text: 'delete' })
           )
         );
       }
@@ -3227,9 +3305,9 @@ function openGroupDialog(existing) {
     value: isEdit ? existing.icon || 'groups' : 'groups',
     supportingText: '显示在导航栏用户标识上'
   });
-  const iconPreview = h('span', { class: 'group-icon-preview' }, h('md-icon', { text: icon.value || 'groups' }));
+  const iconPreview = h('span', { class: 'group-icon-preview' }, iconEl({ text: icon.value || 'groups' }));
   icon.addEventListener('input', () => {
-    iconPreview.replaceChildren(h('md-icon', { text: icon.value.trim() || 'help_outline' }));
+    iconPreview.replaceChildren(iconEl({ text: icon.value.trim() || 'help_outline' }));
   });
 
   /* Default classes with select-all */
@@ -3449,7 +3527,7 @@ function renderClasses(main) {
               }
             })
         },
-        h('md-icon', { slot: 'icon', text: 'add' }),
+        iconEl({ slot: 'icon', text: 'add' }),
         '新增班级'
       )
     : null;
@@ -3457,7 +3535,7 @@ function renderClasses(main) {
   const card = h(
     'section',
     { class: 'card' },
-    h('div', { class: 'card-head' }, h('md-icon', { text: 'school' }), h('h3', { text: '班级管理' }), h('div', { class: 'spacer' }), addButton)
+    h('div', { class: 'card-head' }, iconEl({ text: 'school' }), h('h3', { text: '班级管理' }), h('div', { class: 'spacer' }), addButton)
   );
 
   if (!state.manage.classes.length) {
@@ -3467,9 +3545,9 @@ function renderClasses(main) {
     const rows = [];
     state.manage.classes.forEach((cls) => {
       const children = [];
-      if (canEdit) children.push(h('md-icon', { class: 'drag-handle', text: 'drag_indicator' }));
+      if (canEdit) children.push(iconEl({ class: 'drag-handle', text: 'drag_indicator' }));
       children.push(
-        h('md-icon', { text: 'class' }),
+        iconEl({ text: 'class' }),
         h(
           'div',
           { class: 'book-row-info' },
@@ -3505,7 +3583,7 @@ function renderClasses(main) {
                   }
                 })
             },
-            h('md-icon', { text: 'edit' })
+            iconEl({ text: 'edit' })
           ),
           h(
             'md-icon-button',
@@ -3523,7 +3601,7 @@ function renderClasses(main) {
                 }
               }
             },
-            h('md-icon', { text: 'delete' })
+            iconEl({ text: 'delete' })
           )
         );
       }
@@ -3592,7 +3670,7 @@ function renderSettings(main) {
         }
       }
     },
-    h('md-icon', { slot: 'icon', text: 'save' }),
+    iconEl({ slot: 'icon', text: 'save' }),
     '保存设置'
   );
 
@@ -3600,7 +3678,7 @@ function renderSettings(main) {
     h(
       'section',
       { class: 'card' },
-      h('div', { class: 'card-head' }, h('md-icon', { text: 'settings' }), h('h3', { text: '系统设置' })),
+      h('div', { class: 'card-head' }, iconEl({ text: 'settings' }), h('h3', { text: '系统设置' })),
       h('div', { class: 'form-grid' }, siteName, subtitle),
       h('div', { style: { marginTop: '14px' } }, footer),
       h('div', { style: { marginTop: '14px' } }, timezone),
@@ -3782,4 +3860,5 @@ async function boot() {
   }
 }
 
+startAnnouncementPolling();
 boot();

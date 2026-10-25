@@ -479,12 +479,18 @@ a {
 
 .red-dot {
   position: absolute;
-  top: 6px;
-  right: 8px;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
+  top: 3px;
+  right: 6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
   background: #d93025;
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: 600;
+  text-align: center;
   box-shadow: 0 0 0 2px var(--md-sys-color-surface-container-low);
 }
 
@@ -531,8 +537,6 @@ a {
 
 .announcement-dialog {
   min-width: min(560px, 84vw);
-  max-height: 70vh;
-  overflow: auto;
 }
 
 .announcement-dialog-title {
@@ -1045,11 +1049,6 @@ a {
 .user-dialog,
 .group-editor-dialog {
   min-width: min(520px, 86vw);
-}
-
-.group-editor-dialog {
-  max-height: 72vh;
-  overflow: auto;
 }
 
 .group-icon-row {
@@ -1776,4 +1775,41 @@ a {
 
 .request-error md-filled-button {
   margin-top: 6px;
+}
+
+/* Legacy inline SVG icons (?legacy=1) */
+.mi-svg {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+  fill: currentColor;
+}
+
+.brand-logo .mi-svg { width: 26px; height: 26px; }
+.profile-role .mi-svg { width: 18px; height: 18px; }
+.user-chip .mi-svg { width: 20px; height: 20px; }
+.nav-item .mi-svg { width: 20px; height: 20px; }
+.empty-state .mi-svg { width: 52px; height: 52px; }
+.book-row > .mi-svg { width: 26px; height: 26px; color: var(--md-sys-color-primary); }
+.book-row > .drag-handle.mi-svg { width: 24px; height: 24px; }
+.user-group-cell .mi-svg { width: 18px; height: 18px; color: var(--md-sys-color-primary); }
+.group-icon-preview .mi-svg { width: 30px; height: 30px; }
+.side-sub-item .mi-svg { width: 18px; height: 18px; }
+.class-pill .mi-svg { width: 18px; height: 18px; }
+.important-icon.mi-svg { width: 20px; height: 20px; }
+.request-error-icon.mi-svg { width: 64px; height: 64px; }
+
+md-filled-button .mi-svg,
+md-filled-tonal-button .mi-svg,
+md-outlined-button .mi-svg,
+md-text-button .mi-svg {
+  width: 18px;
+  height: 18px;
+}
+
+md-icon-button .mi-svg {
+  width: 24px;
+  height: 24px;
 }
