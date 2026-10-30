@@ -6,7 +6,10 @@ import {
   safeUser,
   serializeClass,
   dateKeyAt,
-  normalizeOffset
+  normalizeOffset,
+  normalizeSn,
+  normalizeMac,
+  formatMac
 } from '../store.js';
 import { requireAuth, hashPassword } from '../auth.js';
 import {
@@ -14,6 +17,7 @@ import {
   PERMISSIONS,
   PERMISSION_MAP,
   ALL_PERMISSION_KEYS,
+  DEFAULT_GROUP_ATTRIBUTES,
   isValidPermission,
   sanitizePermissions,
   resolvePermissions,
@@ -60,12 +64,14 @@ function canEditTarget(db, actor, perms, target) {
 }
 
 function serializeGroup(db, group) {
-  const memberCount = db.users.filter((u) => u.groupId === group.id).length;
+  let memberCount = db.users.filter((u) => u.groupId === group.id).length;
+  if (group.key === 'admin' && db.users.some((u) => u.isRoot)) memberCount += 1;
   return {
     id: group.id,
     name: group.name,
     icon: group.icon || 'groups',
     defaultClassIds: Array.isArray(group.defaultClassIds) ? group.defaultClassIds : [],
+    attributes: { ...DEFAULT_GROUP_ATTRIBUTES, ...(group.attributes || {}) },
     permissions: group.locked ? [...ALL_PERMISSION_KEYS] : sanitizePermissions(group.permissions),
     builtin: Boolean(group.builtin),
     locked: Boolean(group.locked),
@@ -73,6 +79,14 @@ function serializeGroup(db, group) {
     memberCount,
     createdAt: group.createdAt,
     updatedAt: group.updatedAt
+  };
+}
+
+function normalizeGroupAttributes(raw) {
+  const attrs = raw || {};
+  return {
+    hideFromDutyRoster: attrs.hideFromDutyRoster === true,
+    requirePasswordForDeviceLogin: attrs.requirePasswordForDeviceLogin === true
   };
 }
 
@@ -110,7 +124,7 @@ function usersToCsv(db, actor, perms, users) {
         user.isRoot ? '主管理员' : groupName(db, user.groupId),
         classNames,
         isAdmin ? user.deviceSn || '' : '',
-        isAdmin ? user.deviceMac || '' : '',
+        isAdmin ? formatMac(user.deviceMac) : '',
         user.createdAt || ''
       ]
         .map(csvCell)
@@ -178,6 +192,34 @@ router.put('/admin/settings', requireAuth, (req, res) => {
   db.lastArchiveDate = dateKeyAt(nextTimezone);
   saveDb(db);
   res.json({ ok: true, settings: db.settings });
+});
+
+router.put('/admin/login-settings', requireAuth, (req, res) => {
+  const db = loadDb();
+  const perms = permsOf(db, req);
+  if (!perms.has('admin.edit_settings')) {
+    res.status(403).json({ error: '无权修改登录设置' });
+    return;
+  }
+  const body = req.body || {};
+  if (body.allowPasswordLogin !== undefined) {
+    db.settings.allowPasswordLogin = body.allowPasswordLogin === true;
+  }
+  if (body.allowDeviceLogin !== undefined) {
+    db.settings.allowDeviceLogin = body.allowDeviceLogin === true;
+  }
+  if (body.autoBindDeviceInfo !== undefined) {
+    db.settings.autoBindDeviceInfo = body.autoBindDeviceInfo === true;
+  }
+  saveDb(db);
+  res.json({
+    ok: true,
+    loginSettings: {
+      allowPasswordLogin: db.settings.allowPasswordLogin !== false,
+      allowDeviceLogin: db.settings.allowDeviceLogin !== false,
+      autoBindDeviceInfo: db.settings.autoBindDeviceInfo === true
+    }
+  });
 });
 
 /* --------------------------------- Classes -------------------------------- */
@@ -319,6 +361,7 @@ router.post('/admin/groups', requireAuth, (req, res) => {
     name,
     icon: String(body.icon || 'groups').trim() || 'groups',
     defaultClassIds: validClassIds(db, body.defaultClassIds),
+    attributes: normalizeGroupAttributes(body.attributes),
     permissions: sanitizePermissions(body.permissions),
     createdAt: now,
     updatedAt: now
@@ -382,6 +425,7 @@ router.put('/admin/groups/:id', requireAuth, (req, res) => {
   }
   if (body.icon !== undefined) group.icon = String(body.icon).trim() || group.icon;
   if (body.defaultClassIds !== undefined) group.defaultClassIds = validClassIds(db, body.defaultClassIds);
+  if (body.attributes !== undefined) group.attributes = normalizeGroupAttributes(body.attributes);
   if (group.locked) {
     group.permissions = [...ALL_PERMISSION_KEYS];
   } else if (body.permissions !== undefined) {
@@ -550,8 +594,8 @@ router.post('/admin/users/import', requireAuth, (req, res) => {
       isRoot: false,
       groupId,
       classIds: [...new Set(classIds)],
-      deviceSn: String(row.deviceSn || '').trim(),
-      deviceMac: String(row.deviceMac || '').trim(),
+      deviceSn: normalizeSn(row.deviceSn),
+      deviceMac: normalizeMac(row.deviceMac),
       createdAt: new Date().toISOString()
     });
     result.created += 1;
@@ -611,8 +655,8 @@ router.post('/admin/users', requireAuth, (req, res) => {
     isRoot: false,
     groupId,
     classIds,
-    deviceSn: String(body.deviceSn || '').trim(),
-    deviceMac: String(body.deviceMac || '').trim(),
+    deviceSn: normalizeSn(body.deviceSn),
+    deviceMac: normalizeMac(body.deviceMac),
     createdAt: new Date().toISOString()
   };
   db.users.push(user);
@@ -686,8 +730,8 @@ router.put('/admin/users/:id', requireAuth, (req, res) => {
   }
 
   if (actor.isRoot || perms.has('admin.edit_all_users')) {
-    if (body.deviceSn !== undefined) target.deviceSn = String(body.deviceSn).trim();
-    if (body.deviceMac !== undefined) target.deviceMac = String(body.deviceMac).trim();
+    if (body.deviceSn !== undefined) target.deviceSn = normalizeSn(body.deviceSn);
+    if (body.deviceMac !== undefined) target.deviceMac = normalizeMac(body.deviceMac);
   }
 
   saveDb(db);

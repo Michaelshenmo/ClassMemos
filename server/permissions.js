@@ -39,8 +39,7 @@ export const PERMISSION_GROUPS = [
       { key: 'duty.export_records', label: '允许导出考勤记录', need: 'duty.view_records' },
       { key: 'duty.edit_records', label: '允许修改考勤记录', need: 'duty.edit_today' },
       { key: 'duty.edit_settings', label: '允许修改考勤设置', need: 'duty.edit_today' },
-      { key: 'duty.view_code', label: '允许查看考勤动态码', need: 'duty.view' },
-      { key: 'duty.hide_from_roster', label: '允许不展示在值日生列表' }
+      { key: 'duty.view_code', label: '允许查看考勤动态码', need: 'duty.view' }
     ]
   },
   {
@@ -140,10 +139,27 @@ export function assignableClassIds(db, actor) {
   return effectiveClassIds(db, actor);
 }
 
+/** Editable per-group attributes (not permissions). */
+export const DEFAULT_GROUP_ATTRIBUTES = {
+  hideFromDutyRoster: false,
+  requirePasswordForDeviceLogin: false
+};
+
+export function groupAttributes(db, user) {
+  if (!user) return { ...DEFAULT_GROUP_ATTRIBUTES };
+  const group = user.isRoot
+    ? (db.groups || []).find((g) => g.key === 'admin') || null
+    : groupOf(db, user);
+  const attrs = (group && group.attributes) || {};
+  return {
+    hideFromDutyRoster: attrs.hideFromDutyRoster === true,
+    requirePasswordForDeviceLogin: attrs.requirePasswordForDeviceLogin === true
+  };
+}
+
 /** Whether the user should be omitted from duty rosters even though they belong to the class. */
 export function hiddenFromDuty(db, user) {
-  if (!user || user.isRoot) return false;
-  return resolvePermissions(db, user).has('duty.hide_from_roster');
+  return groupAttributes(db, user).hideFromDutyRoster;
 }
 
 export function groupInfo(db, user) {

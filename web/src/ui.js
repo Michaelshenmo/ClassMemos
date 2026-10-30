@@ -94,6 +94,16 @@ export function formatUtcOffset(minutes) {
   return `UTC${sign}${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
+/** Display a MAC as AA:BB:CC:DD:EE:FF when it looks like a 12-digit MAC. */
+export function formatMac(value) {
+  const mac = String(value ?? '')
+    .trim()
+    .replace(/[\s:.-]/g, '')
+    .toUpperCase();
+  if (!/^[0-9A-F]{12}$/.test(mac)) return String(value ?? '').trim();
+  return mac.match(/../g).join(':');
+}
+
 const THEME_KEY = 'std_theme';
 
 export function getTheme() {

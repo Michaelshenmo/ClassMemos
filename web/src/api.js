@@ -52,6 +52,9 @@ export const api = {
   status: () => request('/api/status'),
   setup: (payload) => request('/api/setup', { method: 'POST', body: payload }),
   login: (payload) => request('/api/auth/login', { method: 'POST', body: payload }),
+  devicePreview: (params) => request(`/api/auth/device/preview${qs(params)}`),
+  deviceQueryLogin: (payload) =>
+    request('/api/auth/device/query-login', { method: 'POST', body: payload }),
   logout: () => request('/api/auth/logout', { method: 'POST' }),
   me: () => request('/api/auth/me'),
   changePassword: (payload) => request('/api/auth/password', { method: 'POST', body: payload }),
@@ -82,6 +85,8 @@ export const api = {
 
   overview: () => request('/api/admin/overview'),
   saveSettings: (payload) => request('/api/admin/settings', { method: 'PUT', body: payload }),
+  saveLoginSettings: (payload) =>
+    request('/api/admin/login-settings', { method: 'PUT', body: payload }),
   createClass: (payload) => request('/api/admin/classes', { method: 'POST', body: payload }),
   updateClass: (id, payload) => request(`/api/admin/classes/${id}`, { method: 'PUT', body: payload }),
   deleteClass: (id) => request(`/api/admin/classes/${id}`, { method: 'DELETE' }),

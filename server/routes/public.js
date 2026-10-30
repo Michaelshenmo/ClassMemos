@@ -5,7 +5,10 @@ import {
   newId,
   safeUser,
   publicSettings,
-  dateKey
+  dateKey,
+  normalizeSn,
+  normalizeMac,
+  isBlankDeviceCode
 } from '../store.js';
 import {
   hashPassword,
@@ -19,7 +22,8 @@ import {
 import {
   accessibleClasses,
   resolvePermissions,
-  groupInfo
+  groupInfo,
+  groupAttributes
 } from '../permissions.js';
 
 const router = express.Router();
@@ -94,6 +98,80 @@ router.post('/setup', (req, res) => {
 
 /* --------------------------------- Auth --------------------------------- */
 
+function resolveDeviceUser(db, { username, deviceSn, deviceMac, password = '', bind = false }) {
+  if (db.settings.allowDeviceLogin === false) {
+    return { error: { status: 403, message: '当前未开放设备登录' } };
+  }
+  const sn = normalizeSn(deviceSn);
+  if (!sn || isBlankDeviceCode(sn)) {
+    return { error: { status: 401, message: '设备 SN 无效' } };
+  }
+  const mac = normalizeMac(deviceMac);
+  const validMac = mac && !isBlankDeviceCode(mac) ? mac : '';
+
+  const needsPassword = (user) => groupAttributes(db, user).requirePasswordForDeviceLogin;
+  const checkPassword = (user) => {
+    if (!bind || !needsPassword(user)) return null;
+    if (!verifyPassword(password, user.passwordHash)) {
+      return {
+        error: { status: 401, message: '该用户组需要验证登录密码' },
+        user,
+        requiresPassword: true
+      };
+    }
+    return null;
+  };
+
+  if (db.settings.autoBindDeviceInfo === true) {
+    const bySn = db.users.find((u) => normalizeSn(u.deviceSn) === sn);
+    if (bySn) {
+      const pwError = checkPassword(bySn);
+      if (pwError) return pwError;
+      if (bind) {
+        const current = normalizeMac(bySn.deviceMac);
+        if (!current || isBlankDeviceCode(current)) {
+          bySn.deviceMac = validMac;
+          saveDb(db);
+        }
+      }
+      return { user: bySn, autoBound: false, requiresPassword: needsPassword(bySn) };
+    }
+    if (!username) {
+      return { error: { status: 404, message: '未找到对应用户，请输入学号' } };
+    }
+    const byNo = db.users.find((u) => u.username === username);
+    if (!byNo) {
+      return { error: { status: 404, message: '未找到对应用户' } };
+    }
+    if (!isBlankDeviceCode(byNo.deviceSn)) {
+      return { error: { status: 401, message: '该用户已绑定其他设备' } };
+    }
+    const pwError = checkPassword(byNo);
+    if (pwError) return pwError;
+    if (bind) {
+      byNo.deviceSn = sn;
+      byNo.deviceMac = validMac;
+      saveDb(db);
+    }
+    return { user: byNo, autoBound: bind, requiresPassword: needsPassword(byNo) };
+  }
+
+  if (!username) {
+    return { error: { status: 401, message: '请输入学号' } };
+  }
+  const user = db.users.find((u) => u.username === username);
+  if (!user) {
+    return { error: { status: 404, message: '未找到对应用户' } };
+  }
+  const boundSn = normalizeSn(user.deviceSn);
+  if (isBlankDeviceCode(boundSn) || boundSn !== sn) {
+    return { error: { status: 401, message: '设备信息与登记不一致' } };
+  }
+  const pwError = checkPassword(user);
+  if (pwError) return pwError;
+  return { user, autoBound: false, requiresPassword: needsPassword(user) };
+}
+
 router.post('/auth/login', (req, res) => {
   const db = loadDb();
   if (!db.setupComplete) {
@@ -101,13 +179,88 @@ router.post('/auth/login', (req, res) => {
     return;
   }
   const body = req.body || {};
-  const username = String(body.username || '').trim();
+  const username = String(body.username || body.studentid || body.studentNo || '').trim();
   const password = String(body.password || '');
+  const deviceSnRaw = String(body.deviceSn || body.sn || '').trim();
+  const deviceMacRaw = String(body.deviceMac || body.mac || '').trim();
+
+  const loginAs = (user) => {
+    setSessionCookie(res, createSessionToken(user.id));
+    res.json({ ok: true, user: safeUser(user, db) });
+  };
+
+  if (deviceSnRaw || deviceMacRaw) {
+    const result = resolveDeviceUser(db, {
+      username,
+      deviceSn: deviceSnRaw,
+      deviceMac: deviceMacRaw,
+      password,
+      bind: true
+    });
+    if (result.error) {
+      res.status(result.error.status || 401).json({ error: result.error.message });
+      return;
+    }
+    loginAs(result.user);
+    return;
+  }
+
   const user = db.users.find((u) => u.username === username);
   if (!user || !verifyPassword(password, user.passwordHash)) {
     res.status(401).json({ error: '用户名或密码错误' });
     return;
   }
+  if (db.settings.allowPasswordLogin === false && !user.isRoot) {
+    res.status(403).json({ error: '当前未开放密码登录，请使用设备登录' });
+    return;
+  }
+  loginAs(user);
+});
+
+/** Preview a device-login request without establishing a session or binding. */
+router.get('/auth/device/preview', (req, res) => {
+  const db = loadDb();
+  if (!db.setupComplete) {
+    res.status(409).json({ error: '系统尚未初始化' });
+    return;
+  }
+  const username = String(req.query.studentid || req.query.studentNo || '').trim();
+  const deviceSn = String(req.query.sn || '').trim();
+  const deviceMac = String(req.query.mac || '').trim();
+  const result = resolveDeviceUser(db, { username, deviceSn, deviceMac, bind: false });
+  if (result.error) {
+    res.status(result.error.status || 401).json({ error: result.error.message });
+    return;
+  }
+  const user = result.user;
+  res.json({
+    user: {
+      username: user.username,
+      name: user.displayName || user.username,
+      classes: accessibleClasses(db, user).map((c) => c.name)
+    },
+    requirePassword: result.requiresPassword === true
+  });
+});
+
+/** One-click device login for query-based device links. */
+router.post('/auth/device/query-login', (req, res) => {
+  const db = loadDb();
+  if (!db.setupComplete) {
+    res.status(409).json({ error: '系统尚未初始化' });
+    return;
+  }
+  const body = req.body || {};
+  const username = String(body.studentid || body.studentNo || '').trim();
+  const deviceSn = String(body.sn || body.deviceSn || '').trim();
+  const deviceMac = String(body.mac || body.deviceMac || '').trim();
+  const password = String(body.password || '');
+  const result = resolveDeviceUser(db, { username, deviceSn, deviceMac, password, bind: true });
+  if (result.error) {
+    res.status(result.error.status || 401).json({ error: result.error.message });
+    return;
+  }
+  const user = result.user;
   setSessionCookie(res, createSessionToken(user.id));
   res.json({ ok: true, user: safeUser(user, db) });
 });

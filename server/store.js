@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { ALL_PERMISSION_KEYS, DEFAULT_USER_PERMISSIONS } from './permissions.js';
+import { ALL_PERMISSION_KEYS, DEFAULT_USER_PERMISSIONS, DEFAULT_GROUP_ATTRIBUTES } from './permissions.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -58,7 +58,10 @@ function defaultDb() {
       subtitle: '每日作业与班级公告',
       footer: 'Powered by Msyark Studio',
       timezoneOffset: 480,
-      defaultGroupId: null
+      defaultGroupId: null,
+      allowPasswordLogin: true,
+      allowDeviceLogin: true,
+      autoBindDeviceInfo: false
     },
     classes: [],
     groups: [],
@@ -149,6 +152,18 @@ function migrateLegacyRoles(db) {
   let changed = false;
   const now = new Date().toISOString();
 
+  // Group attributes: migrate the old "hide from duty roster" permission and
+  // ensure every group has a complete attribute object.
+  for (const group of db.groups) {
+    const before = JSON.stringify(group.attributes || null);
+    group.attributes = { ...DEFAULT_GROUP_ATTRIBUTES, ...(group.attributes || {}) };
+    if (Array.isArray(group.permissions) && group.permissions.includes('duty.hide_from_roster')) {
+      group.attributes.hideFromDutyRoster = true;
+      group.permissions = group.permissions.filter((k) => k !== 'duty.hide_from_roster');
+    }
+    if (JSON.stringify(group.attributes) !== before) changed = true;
+  }
+
   // Ensure the two built-in groups exist.
   let userGroup = db.groups.find((g) => g.key === 'default') || db.groups.find((g) => g.name === '普通用户');
   if (!userGroup) {
@@ -158,6 +173,7 @@ function migrateLegacyRoles(db) {
       icon: 'person',
       defaultClassIds: [],
       permissions: [...DEFAULT_USER_PERMISSIONS],
+      attributes: { ...DEFAULT_GROUP_ATTRIBUTES },
       builtin: true,
       key: 'default',
       createdAt: now,
@@ -184,6 +200,7 @@ function migrateLegacyRoles(db) {
       icon: 'admin_panel_settings',
       defaultClassIds: [],
       permissions: [...ALL_PERMISSION_KEYS],
+      attributes: { ...DEFAULT_GROUP_ATTRIBUTES },
       builtin: true,
       locked: true,
       key: 'admin',
@@ -321,8 +338,37 @@ export function publicSettings(settings) {
     siteName: settings.siteName,
     subtitle: settings.subtitle,
     footer: settings.footer,
-    timezoneOffset: normalizeOffset(settings.timezoneOffset)
+    timezoneOffset: normalizeOffset(settings.timezoneOffset),
+    allowPasswordLogin: settings.allowPasswordLogin !== false,
+    allowDeviceLogin: settings.allowDeviceLogin !== false,
+    autoBindDeviceInfo: settings.autoBindDeviceInfo === true
   };
+}
+
+/** Uppercase, whitespace-free device serial number. */
+export function normalizeSn(value) {
+  return String(value ?? '').trim().replace(/\s+/g, '').toUpperCase();
+}
+
+/** Uppercase MAC without separators. */
+export function normalizeMac(value) {
+  return String(value ?? '')
+    .trim()
+    .replace(/[\s:.-]/g, '')
+    .toUpperCase();
+}
+
+/** Display a MAC as AA:BB:CC:DD:EE:FF when it is a 12-digit MAC. */
+export function formatMac(value) {
+  const mac = normalizeMac(value);
+  if (!/^[0-9A-F]{12}$/.test(mac)) return String(value ?? '').trim();
+  return mac.match(/../g).join(':');
+}
+
+/** Treat empty and all-zero codes as "not set". */
+export function isBlankDeviceCode(value) {
+  const v = String(value ?? '').trim();
+  return !v || /^0+$/.test(v.replace(/[\s:.-]/g, ''));
 }
 
 export function serializeClass(cls, db) {

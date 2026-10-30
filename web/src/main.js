@@ -13,6 +13,7 @@ import {
   formatDate,
   formatDay,
   formatUtcOffset,
+  formatMac,
   parseCsv,
   downloadText,
   downloadBlob
@@ -321,10 +322,10 @@ function renderLogin() {
     type: 'password',
     required: true
   });
-  const errorText = h('p', { class: 'error-text' });
+  const errorText = h('p', { class: 'error-text hidden' });
   const submit = h(
     'md-filled-button',
-    { type: 'submit' },
+    { type: 'submit', style: { width: '100%' } },
     iconEl({ slot: 'icon', text: 'login' }),
     '登录'
   );
@@ -335,12 +336,14 @@ function renderLogin() {
       '@submit': async (e) => {
         e.preventDefault();
         errorText.textContent = '';
+        errorText.classList.add('hidden');
         submit.disabled = true;
         try {
           await api.login({ username: username.value, password: password.value });
           await afterLogin();
         } catch (err) {
           errorText.textContent = err.message || '登录失败';
+          errorText.classList.remove('hidden');
           submit.disabled = false;
         }
       }
@@ -369,6 +372,141 @@ function renderLogin() {
   );
 
   app.replaceChildren(h('div', { class: 'centered-page' }, panel));
+}
+
+function deviceQueryParams() {
+  const query = new URLSearchParams(window.location.search);
+  return {
+    studentid: query.get('studentid') || '',
+    sn: query.get('sn') || '',
+    mac: query.get('mac') || ''
+  };
+}
+
+function hasDeviceQuery() {
+  const params = deviceQueryParams();
+  return Boolean(params.studentid || params.sn || params.mac);
+}
+
+/** Remove the device-login params while keeping everything else (e.g. legacy). */
+function cleanDeviceUrl() {
+  const url = new URL(window.location.href);
+  ['studentid', 'sn', 'mac'].forEach((key) => url.searchParams.delete(key));
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
+function goToPasswordLogin() {
+  window.location.replace(cleanDeviceUrl() || '/');
+}
+
+async function renderDeviceLogin() {
+  const params = deviceQueryParams();
+  const brand = h(
+    'div',
+    { class: 'brand', style: { marginBottom: '18px' } },
+    h('div', { class: 'brand-logo' }, iconEl({ text: 'devices' })),
+    h(
+      'div',
+      { class: 'brand-text' },
+      h('h1', { text: state.settings.siteName || '班级备忘录' }),
+      h('p', { class: 'brand-subtitle', text: '设备登录' })
+    )
+  );
+
+  const panel = h(
+    'div',
+    { class: 'panel' },
+    brand,
+    h(
+      'div',
+      { class: 'device-login-loading' },
+      h('md-circular-progress', { indeterminate: true, 'aria-label': '校验中' }),
+      '正在校验设备信息…'
+    )
+  );
+  app.replaceChildren(h('div', { class: 'centered-page' }, panel));
+
+  let data;
+  try {
+    data = await api.devicePreview(params);
+  } catch (err) {
+    panel.replaceChildren(
+      brand,
+      h('p', { class: 'muted', text: '设备验证未通过，请使用密码登录或联系管理员。' }),
+      h('p', { class: 'error-text', text: err.message || '设备登录失败' }),
+      h(
+        'div',
+        { class: 'actions', style: { marginTop: '12px' } },
+        h('md-filled-button', { '@click': goToPasswordLogin }, iconEl({ slot: 'icon', text: 'login' }), '使用密码登录')
+      )
+    );
+    return;
+  }
+
+  const user = data.user || {};
+  const requirePassword = data.requirePassword === true;
+  const passwordField = requirePassword
+    ? h('md-outlined-text-field', {
+        class: 'field',
+        label: '登录密码',
+        type: 'password',
+        required: true,
+        supportingText: '该用户组需要验证登录密码',
+        style: { marginTop: '16px' }
+      })
+    : null;
+  const errorText = h('p', { class: 'error-text hidden' });
+  const loginBtn = h(
+    'md-filled-button',
+    {
+      style: { width: '100%' },
+      '@click': async () => {
+        errorText.textContent = '';
+        errorText.classList.add('hidden');
+        if (requirePassword && !passwordField.value) {
+          errorText.textContent = '请输入登录密码';
+          errorText.classList.remove('hidden');
+          return;
+        }
+        loginBtn.disabled = true;
+        try {
+          await api.deviceQueryLogin({
+            ...params,
+            password: passwordField ? passwordField.value : ''
+          });
+          window.location.replace(cleanDeviceUrl() || '/');
+        } catch (err) {
+          errorText.textContent = err.message || '设备登录失败';
+          errorText.classList.remove('hidden');
+          loginBtn.disabled = false;
+        }
+      }
+    },
+    iconEl({ slot: 'icon', text: 'login' }),
+    '一键登录'
+  );
+
+  const row = (label, value) =>
+    h(
+      'div',
+      { class: 'device-identity-row' },
+      h('span', { text: label }),
+      h('strong', { text: value || '—' })
+    );
+
+  panel.replaceChildren(
+    brand,
+    h(
+      'div',
+      { class: 'device-identity' },
+      row('学号', user.username || params.studentid),
+      row('姓名', user.name),
+      row('班级', (user.classes || []).join('、'))
+    ),
+    ...(passwordField ? [passwordField] : []),
+    errorText,
+    h('div', { class: 'actions', style: { marginTop: '16px' } }, loginBtn)
+  );
 }
 
 /* ------------------------------- Shell ------------------------------- */
@@ -448,7 +586,7 @@ function openProfileDialog() {
       ),
       infoRow('所在班级', classNodes.length ? h('div', { class: 'profile-classes' }, classNodes) : '未分配'),
       infoRow('设备 SN', me.deviceSn || '—'),
-      infoRow('设备 MAC', me.deviceMac || '—'),
+      infoRow('设备 MAC', formatMac(me.deviceMac) || '—'),
       infoRow('创建时间', formatDate(me.createdAt)),
       h('md-divider', { style: { margin: '10px 0' } }),
       h('h4', { style: { margin: '4px 0' }, text: '修改密码' }),
@@ -532,6 +670,7 @@ const NAV_MENU = [
       { key: 'manage', sub: 'users', label: '用户管理', icon: 'group', perm: 'admin.view_class_users' },
       { key: 'manage', sub: 'groups', label: '用户组管理', icon: 'workspaces', perm: 'admin.edit_groups_of_all' },
       { key: 'manage', sub: 'classes', label: '班级管理', icon: 'school', perm: 'admin.view_classes' },
+      { key: 'manage', sub: 'login', label: '登录设置', icon: 'login', perm: 'admin.edit_settings' },
       { key: 'manage', sub: 'settings', label: '系统设置', icon: 'settings', perm: 'admin.edit_settings' }
     ]
   }
@@ -2800,15 +2939,17 @@ async function renderManage(main) {
     users: can('admin.view_class_users'),
     groups: can('admin.edit_groups_of_all'),
     classes: can('admin.view_classes'),
+    login: can('admin.edit_settings'),
     settings: can('admin.edit_settings')
   };
   if (!allowed[state.manage.view]) {
-    state.manage.view = ['users', 'groups', 'classes', 'settings'].find((v) => allowed[v]) || 'users';
+    state.manage.view = ['users', 'groups', 'classes', 'login', 'settings'].find((v) => allowed[v]) || 'users';
   }
 
   if (state.manage.view === 'users') await renderUsers(main);
   else if (state.manage.view === 'groups') await renderGroups(main);
   else if (state.manage.view === 'classes') renderClasses(main);
+  else if (state.manage.view === 'login') renderLoginSettings(main);
   else renderSettings(main);
 }
 
@@ -3099,7 +3240,10 @@ async function renderUsers(main) {
         cells.push(
           h('td', {
             class: 'muted device-cell',
-            text: user.deviceSn || user.deviceMac ? `${user.deviceSn || '—'} / ${user.deviceMac || '—'}` : '—'
+            text:
+              user.deviceSn || user.deviceMac
+                ? `${user.deviceSn || '—'} / ${formatMac(user.deviceMac) || '—'}`
+                : '—'
           })
         );
       }
@@ -3202,7 +3346,7 @@ function openUserDialog(user, onDone = () => render()) {
   let deviceMac = null;
   if (showDevices) {
     deviceSn = h('md-outlined-text-field', { label: '设备 SN（可选）', value: isEdit ? user.deviceSn || '' : '' });
-    deviceMac = h('md-outlined-text-field', { label: '设备 MAC（可选）', value: isEdit ? user.deviceMac || '' : '' });
+    deviceMac = h('md-outlined-text-field', { label: '设备 MAC（可选）', value: isEdit ? formatMac(user.deviceMac) : '' });
   }
 
   const errorText = h('p', { class: 'error-text' });
@@ -3445,6 +3589,39 @@ function openGroupDialog(existing) {
   });
   renderClassList();
 
+  /* Attributes */
+  const existingAttrs = (isEdit && existing.attributes) || {};
+  const hideDutySwitch = h('md-switch', { selected: existingAttrs.hideFromDutyRoster === true });
+  const requirePwSwitch = h('md-switch', {
+    selected: existingAttrs.requirePasswordForDeviceLogin === true
+  });
+  const attributeSection = h(
+    'div',
+    { class: 'login-settings' },
+    h(
+      'div',
+      { class: 'login-setting-row' },
+      h(
+        'div',
+        {},
+        h('div', { class: 'login-setting-label', text: '允许不展示在值日生列表' }),
+        h('div', { class: 'muted', text: '该组成员不会出现在值日生选择、考勤与导出列表中。' })
+      ),
+      hideDutySwitch
+    ),
+    h(
+      'div',
+      { class: 'login-setting-row' },
+      h(
+        'div',
+        {},
+        h('div', { class: 'login-setting-label', text: '需要验证密码才能登录' }),
+        h('div', { class: 'muted', text: '该组使用设备登录时仍需输入登录密码。' })
+      ),
+      requirePwSwitch
+    )
+  );
+
   /* Permissions */
   const lockedPerms = isEdit && Boolean(existing.locked);
   const permState = new Set(
@@ -3539,6 +3716,10 @@ function openGroupDialog(existing) {
           name: groupName,
           icon: icon.value.trim() || 'groups',
           defaultClassIds: [...selectedClasses],
+          attributes: {
+            hideFromDutyRoster: Boolean(hideDutySwitch.selected),
+            requirePasswordForDeviceLogin: Boolean(requirePwSwitch.selected)
+          },
           permissions: [...permState]
         };
         save.disabled = true;
@@ -3569,6 +3750,8 @@ function openGroupDialog(existing) {
     h('h4', { class: 'perm-group-title', text: '默认班级' }),
     h('div', { class: 'duty-select-all' }, h('label', {}, selectAll, h('span', { text: '全选' }))),
     classWrap,
+    h('h4', { class: 'perm-group-title', text: '属性' }),
+    attributeSection,
     h('h4', { class: 'perm-group-title', text: '权限' }),
     h('div', { class: 'perm-list' }, permSections),
     errorText
@@ -3722,6 +3905,71 @@ const TZ_OFFSETS = (() => {
   [210, 270, 330, 345, 525, 570, -570, 765].forEach((v) => set.add(v));
   return [...set].sort((a, b) => a - b);
 })();
+
+function renderLoginSettings(main) {
+  const settings = state.manage.overview?.settings || state.settings || {};
+  const pwdSwitch = h('md-switch', { selected: settings.allowPasswordLogin !== false });
+  const deviceSwitch = h('md-switch', { selected: settings.allowDeviceLogin !== false });
+  const autoBindSwitch = h('md-switch', { selected: settings.autoBindDeviceInfo === true });
+
+  const save = h(
+    'md-filled-button',
+    {
+      '@click': async () => {
+        save.disabled = true;
+        try {
+          const data = await api.saveLoginSettings({
+            allowPasswordLogin: Boolean(pwdSwitch.selected),
+            allowDeviceLogin: Boolean(deviceSwitch.selected),
+            autoBindDeviceInfo: Boolean(autoBindSwitch.selected)
+          });
+          const next = data.loginSettings || {};
+          if (state.manage.overview) {
+            state.manage.overview.settings = { ...(state.manage.overview.settings || {}), ...next };
+          }
+          state.settings = { ...state.settings, ...next };
+          toast('登录设置已保存');
+        } catch (err) {
+          handleError(err);
+        } finally {
+          save.disabled = false;
+        }
+      }
+    },
+    iconEl({ slot: 'icon', text: 'save' }),
+    '保存设置'
+  );
+
+  const row = (sw, label, hint) =>
+    h(
+      'div',
+      { class: 'login-setting-row' },
+      h(
+        'div',
+        {},
+        h('div', { class: 'login-setting-label', text: label }),
+        hint ? h('div', { class: 'muted', text: hint }) : null
+      ),
+      sw
+    );
+
+  main.append(
+    h(
+      'section',
+      { class: 'card' },
+      h('div', { class: 'card-head' }, iconEl({ text: 'login' }), h('h3', { text: '登录设置' })),
+      h(
+        'div',
+        { class: 'login-settings' },
+        row(pwdSwitch, '密码登录', '关闭后普通用户不能使用密码登录；主管理员始终可使用密码登录。'),
+        row(deviceSwitch, '设备登录', '通过设备 SN（可附学号）登录，也可在链接中携带 studentid、sn、mac 参数。'),
+        row(autoBindSwitch, '自动绑定设备', '首次设备登录时自动把 SN（及有效 MAC）写入用户信息。')
+      ),
+      h('p', { class: 'muted', text: '设备登录链接示例：/?studentid=学号&sn=设备SN&mac=设备MAC' }),
+      h('div', { class: 'actions', style: { marginTop: '16px' } }, save)
+    )
+  );
+}
 
 function renderSettings(main) {
   const settings = state.manage.overview?.settings || state.settings;
@@ -3931,7 +4179,11 @@ async function boot() {
     const me = await api.me();
     if (!me.authenticated) {
       state.auth = false;
-      renderLogin();
+      if (hasDeviceQuery()) {
+        await renderDeviceLogin();
+      } else {
+        renderLogin();
+      }
       return;
     }
     applyMe(me);
