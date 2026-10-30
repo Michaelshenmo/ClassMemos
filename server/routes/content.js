@@ -126,6 +126,154 @@ router.put('/classes/:classId/memo', requireAuth, (req, res) => {
   res.json({ ok: true, memo: serializeMemo(memo) });
 });
 
+/* --------------------- Granular today's memo editing --------------------- */
+
+function memoEditContext(req, res) {
+  const ctx = guardClass(req, res);
+  if (!ctx) return null;
+  if (!permsOf(ctx.db, req).has('memo.edit_today')) {
+    res.status(403).json({ error: '无权编辑今日备忘录' });
+    return null;
+  }
+  return ctx;
+}
+
+function findTodayMemo(db, classId) {
+  const today = dateKey();
+  return db.memos.find((m) => m.classId === classId && m.date === today) || null;
+}
+
+function ensureMemoItemIds(memo) {
+  if (!memo) return false;
+  let changed = false;
+  memo.items = (memo.items || []).map((item) => {
+    if (item && item.id) return item;
+    changed = true;
+    return { ...item, id: newId('item') };
+  });
+  return changed;
+}
+
+function touchMemo(memo, req) {
+  memo.authorId = req.user.id;
+  memo.authorName = req.user.displayName || req.user.username;
+  memo.updatedAt = new Date().toISOString();
+}
+
+function createMemo(db, classId, req) {
+  const now = new Date().toISOString();
+  const memo = {
+    id: newId('memo'),
+    classId,
+    date: dateKey(),
+    items: [],
+    note: '',
+    authorId: req.user.id,
+    authorName: req.user.displayName || req.user.username,
+    createdAt: now,
+    updatedAt: now
+  };
+  db.memos.push(memo);
+  return memo;
+}
+
+router.post('/classes/:classId/memo/items', requireAuth, (req, res) => {
+  const ctx = memoEditContext(req, res);
+  if (!ctx) return;
+  const body = req.body || {};
+  const subject = String(body.subject || '').trim().slice(0, 120);
+  const content = String(body.content || '').trim().slice(0, MAX_TEXT);
+  if (!subject && !content) {
+    res.status(400).json({ error: '科目和内容不能同时为空' });
+    return;
+  }
+  let memo = findTodayMemo(ctx.db, ctx.cls.id);
+  if (!memo) memo = createMemo(ctx.db, ctx.cls.id, req);
+  ensureMemoItemIds(memo);
+  const item = { id: newId('item'), subject, content };
+  memo.items.push(item);
+  touchMemo(memo, req);
+  saveDb(ctx.db);
+  res.json({ ok: true, item, memo: serializeMemo(memo) });
+});
+
+router.put('/classes/:classId/memo/items/:itemId', requireAuth, (req, res) => {
+  const ctx = memoEditContext(req, res);
+  if (!ctx) return;
+  const memo = findTodayMemo(ctx.db, ctx.cls.id);
+  if (!memo) {
+    res.status(404).json({ error: '今日备忘录不存在' });
+    return;
+  }
+  ensureMemoItemIds(memo);
+  const item = memo.items.find((it) => it.id === req.params.itemId);
+  if (!item) {
+    res.status(404).json({ error: '该科目不存在' });
+    return;
+  }
+  const body = req.body || {};
+  if (body.subject !== undefined) item.subject = String(body.subject).trim().slice(0, 120);
+  if (body.content !== undefined) item.content = String(body.content).trim().slice(0, MAX_TEXT);
+  if (!item.subject && !item.content) {
+    res.status(400).json({ error: '科目和内容不能同时为空' });
+    return;
+  }
+  touchMemo(memo, req);
+  saveDb(ctx.db);
+  res.json({ ok: true, item, memo: serializeMemo(memo) });
+});
+
+router.delete('/classes/:classId/memo/items/:itemId', requireAuth, (req, res) => {
+  const ctx = memoEditContext(req, res);
+  if (!ctx) return;
+  const memo = findTodayMemo(ctx.db, ctx.cls.id);
+  if (!memo) {
+    res.status(404).json({ error: '今日备忘录不存在' });
+    return;
+  }
+  ensureMemoItemIds(memo);
+  const index = memo.items.findIndex((it) => it.id === req.params.itemId);
+  if (index === -1) {
+    res.status(404).json({ error: '该科目不存在' });
+    return;
+  }
+  memo.items.splice(index, 1);
+  if (!memo.items.length && !memo.note) {
+    ctx.db.memos = ctx.db.memos.filter((m) => m.id !== memo.id);
+    saveDb(ctx.db);
+    res.json({ ok: true, memo: null });
+    return;
+  }
+  touchMemo(memo, req);
+  saveDb(ctx.db);
+  res.json({ ok: true, memo: serializeMemo(memo) });
+});
+
+router.put('/classes/:classId/memo/note', requireAuth, (req, res) => {
+  const ctx = memoEditContext(req, res);
+  if (!ctx) return;
+  const note = String(req.body?.note || '').trim().slice(0, MAX_TEXT);
+  let memo = findTodayMemo(ctx.db, ctx.cls.id);
+  if (!memo) {
+    if (!note) {
+      res.json({ ok: true, memo: null });
+      return;
+    }
+    memo = createMemo(ctx.db, ctx.cls.id, req);
+  }
+  ensureMemoItemIds(memo);
+  memo.note = note;
+  if (!memo.items.length && !note) {
+    ctx.db.memos = ctx.db.memos.filter((m) => m.id !== memo.id);
+    saveDb(ctx.db);
+    res.json({ ok: true, memo: null });
+    return;
+  }
+  touchMemo(memo, req);
+  saveDb(ctx.db);
+  res.json({ ok: true, memo: serializeMemo(memo) });
+});
+
 /* --------------------------------- History --------------------------------- */
 
 router.get('/classes/:classId/history', requireAuth, (req, res) => {

@@ -846,18 +846,46 @@ function footerEl() {
 
 /* ------------------------------- Memo helpers ------------------------------- */
 
-function renderMemoContent(memo) {
+function renderMemoContent(memo, options = {}) {
   const wrap = h('div', {});
   const items = memo.items || [];
+  const hasActions = Boolean(options.onEdit || options.onDelete);
   if (items.length) {
     const list = h('div', { class: 'memo-items' });
     items.forEach((item) => {
+      const actions = h('div', { class: 'memo-item-actions' });
+      if (options.onEdit) {
+        actions.append(
+          h(
+            'md-icon-button',
+            { title: '编辑', '@click': () => options.onEdit(item) },
+            iconEl({ text: 'edit' })
+          )
+        );
+      }
+      if (options.onDelete) {
+        actions.append(
+          h(
+            'md-icon-button',
+            { title: '删除', '@click': () => options.onDelete(item) },
+            iconEl({ text: 'delete' })
+          )
+        );
+      }
+      const showHead = Boolean(item.subject || hasActions);
       list.append(
         h(
           'div',
           { class: 'memo-item' },
-          item.subject
-            ? h('div', { class: 'memo-item-head' }, iconEl({ text: 'assignment' }), h('span', { class: 'memo-subject', text: item.subject }))
+          showHead
+            ? h(
+                'div',
+                { class: 'memo-item-head' },
+                iconEl({ text: 'assignment' }),
+                item.subject ? h('span', { class: 'memo-subject', text: item.subject }) : null,
+                h('div', { class: 'spacer' }),
+                hasActions ? actions : null
+              )
             : null,
           h('p', { class: 'memo-content', text: item.content })
         )
@@ -960,6 +988,79 @@ function memoEditor(initial, { onSave, onCancel }) {
 
 /* ------------------------------- Views ------------------------------- */
 
+function openMemoItemDialog(existing) {
+  const cls = currentClass();
+  formDialog({
+    title: existing ? '编辑科目' : '添加科目',
+    fields: [
+      {
+        key: 'subject',
+        label: '科目',
+        value: existing ? existing.subject || '' : '',
+        supportingText: '例如：语文'
+      },
+      {
+        key: 'content',
+        label: '作业内容',
+        type: 'textarea',
+        rows: 4,
+        value: existing ? existing.content || '' : ''
+      }
+    ],
+    submitText: existing ? '保存' : '添加',
+    onSubmit: async (values) => {
+      const subject = String(values.subject || '').trim();
+      const content = String(values.content || '').trim();
+      if (!subject && !content) {
+        toast('科目和内容不能同时为空', true);
+        return;
+      }
+      try {
+        if (existing) await api.updateMemoItem(cls.id, existing.id, { subject, content });
+        else await api.addMemoItem(cls.id, { subject, content });
+        toast(existing ? '已保存' : '科目已添加');
+        refreshContent();
+      } catch (err) {
+        handleError(err);
+      }
+    }
+  });
+}
+
+function openMemoNoteDialog() {
+  const cls = currentClass();
+  const memo = state.today?.memo;
+  formDialog({
+    title: '编辑备注',
+    fields: [
+      { key: 'note', label: '备注', type: 'textarea', rows: 4, value: memo ? memo.note || '' : '' }
+    ],
+    submitText: '保存',
+    onSubmit: async (values) => {
+      try {
+        const res = await api.saveMemoNote(cls.id, String(values.note || '').trim());
+        toast(res && res.memo ? '备注已保存' : '备注已清空');
+        refreshContent();
+      } catch (err) {
+        handleError(err);
+      }
+    }
+  });
+}
+
+async function deleteMemoItem(item) {
+  const cls = currentClass();
+  const ok = await confirmDialog(`确定删除科目「${item.subject || '未命名'}」吗？`);
+  if (!ok) return;
+  try {
+    await api.deleteMemoItem(cls.id, item.id);
+    toast('已删除');
+    refreshContent();
+  } catch (err) {
+    handleError(err);
+  }
+}
+
 async function renderToday(main) {
   const cls = currentClass();
   if (!cls) {
@@ -984,43 +1085,29 @@ async function renderToday(main) {
     iconEl({ text: 'today' }),
     h('h3', { text: `${cls.name} · 今日备忘录` }),
     h('div', { class: 'spacer' }),
-    canEdit && !state.editingToday
+    canEdit
       ? h(
-          'md-filled-tonal-button',
-          {
-            '@click': () => {
-              state.editingToday = true;
-              refreshContent();
-            }
-          },
-          iconEl({ slot: 'icon', text: memo ? 'edit' : 'add' }),
-          memo ? '编辑' : '设置今日备忘录'
+          'div',
+          { class: 'actions' },
+          h(
+            'md-filled-tonal-button',
+            { '@click': () => openMemoItemDialog(null) },
+            iconEl({ slot: 'icon', text: 'add' }),
+            '添加科目'
+          ),
+          h(
+            'md-outlined-button',
+            { '@click': () => openMemoNoteDialog() },
+            iconEl({ slot: 'icon', text: 'edit_note' }),
+            '编辑备注'
+          )
         )
       : null
   );
 
   const card = h('section', { class: 'card' }, header);
 
-  if (canEdit && state.editingToday) {
-    card.append(
-      memoEditor(memo || { items: [], note: '' }, {
-        onSave: async (payload) => {
-          try {
-            const result = await api.saveMemo(cls.id, payload);
-            toast(result && result.memo ? '今日备忘录已保存' : '今日备忘录已删除');
-            state.editingToday = false;
-            refreshContent();
-          } catch (err) {
-            handleError(err);
-          }
-        },
-        onCancel: () => {
-          state.editingToday = false;
-          refreshContent();
-        }
-      })
-    );
-  } else if (memo) {
+  if (memo) {
     card.append(
       h(
         'div',
@@ -1029,7 +1116,10 @@ async function renderToday(main) {
         h('span', { text: `最后更新：${formatDate(memo.updatedAt)}` }),
         memo.authorName ? h('span', { text: `编辑者：${memo.authorName}` }) : null
       ),
-      renderMemoContent(memo)
+      renderMemoContent(
+        memo,
+        canEdit ? { onEdit: (item) => openMemoItemDialog(item), onDelete: deleteMemoItem } : {}
+      )
     );
   } else {
     card.append(emptyState('event_available', '今日暂无备忘录。'));

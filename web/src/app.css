@@ -349,6 +349,21 @@ a {
   margin-bottom: 6px;
 }
 
+.memo-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.memo-item-actions md-icon-button {
+  --md-icon-button-icon-size: 20px;
+}
+
+.memo-item-actions .mi-svg {
+  width: 20px;
+  height: 20px;
+}
+
 .memo-subject {
   font-weight: 600;
   font-size: 1rem;
