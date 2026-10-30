@@ -1892,3 +1892,54 @@ md-icon-button .mi-svg {
 .device-identity-row span {
   color: var(--md-sys-color-on-surface-variant);
 }
+
+/* Sidebar pointer-origin ripple */
+.side-item,
+.side-sub-item {
+  position: relative;
+}
+
+.ripple-container {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.ripple {
+  position: absolute;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.16;
+  transform: translate(-50%, -50%) scale(0);
+  animation: sidebar-ripple 0.55s ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes sidebar-ripple {
+  to {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0;
+  }
+}
+
+.side-item > :not(.ripple-container):not(.red-dot),
+.side-sub-item > :not(.ripple-container) {
+  position: relative;
+  z-index: 1;
+}
+
+.side-item .red-dot {
+  z-index: 2;
+}
+
+.user-chip {
+  position: relative;
+}
+
+.user-chip > :not(.ripple-container) {
+  position: relative;
+  z-index: 1;
+}

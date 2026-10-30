@@ -4202,5 +4202,35 @@ async function boot() {
   }
 }
 
+function createSidebarRipple(button, event) {
+  let container = button.querySelector('.ripple-container');
+  if (!container) {
+    container = document.createElement('span');
+    container.className = 'ripple-container';
+    button.append(container);
+  }
+  const rect = button.getBoundingClientRect();
+  const x = event.clientX - rect.left;
+  const y = event.clientY - rect.top;
+  const radius = Math.hypot(Math.max(x, rect.width - x), Math.max(y, rect.height - y));
+  const ripple = document.createElement('span');
+  ripple.className = 'ripple';
+  ripple.style.left = `${x}px`;
+  ripple.style.top = `${y}px`;
+  ripple.style.width = `${radius * 2}px`;
+  ripple.style.height = `${radius * 2}px`;
+  container.append(ripple);
+  ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
+}
+
+document.addEventListener('pointerdown', (event) => {
+  const button =
+    event.target instanceof Element
+      ? event.target.closest('.side-item, .side-sub-item, .user-chip')
+      : null;
+  if (!button) return;
+  createSidebarRipple(button, event);
+});
+
 startAnnouncementPolling();
 boot();
