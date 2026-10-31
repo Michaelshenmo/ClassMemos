@@ -4226,7 +4226,7 @@ function createSidebarRipple(button, event) {
 document.addEventListener('pointerdown', (event) => {
   const button =
     event.target instanceof Element
-      ? event.target.closest('.side-item, .side-sub-item, .user-chip')
+      ? event.target.closest('.side-item, .side-sub-item, .user-chip, .history-head')
       : null;
   if (!button) return;
   createSidebarRipple(button, event);

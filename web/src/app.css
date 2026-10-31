@@ -1943,3 +1943,18 @@ md-icon-button .mi-svg {
   position: relative;
   z-index: 1;
 }
+
+/* Error text: only occupy space while a message is present */
+.error-text:empty {
+  display: none;
+}
+
+/* Ripple host: history collapsible cards */
+.history-head {
+  position: relative;
+}
+
+.history-head > :not(.ripple-container) {
+  position: relative;
+  z-index: 1;
+}
