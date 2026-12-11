@@ -42,6 +42,7 @@ docker run -d --name openmemo \
 推送 `v*` 标签（例如 `v1.0.0`）会触发 Release 工作流：
 
 - 运行前端构建与烟雾测试
+- 使用 git-cliff 按 Conventional Commits 生成中文更新日志
 - 生成 `tar.gz` / `zip` 发布包和 `SHA256SUMS.txt`
-- 创建 GitHub Release 并附加资产
+- 创建 GitHub Release，并将更新日志作为 Release 说明
 - 构建并推送多架构 Docker 镜像到 GHCR

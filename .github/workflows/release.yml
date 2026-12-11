@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -36,11 +38,24 @@ jobs:
       - name: Run smoke tests
         run: npm test
 
+      - name: Get version from tag
+        shell: bash
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - name: Generate changelog
+        uses: orhun/git-cliff-action@v4
+        with:
+          config: .git-cliff.toml
+          args: --current
+        env:
+          OUTPUT: CHANGELOG.md
+          GITHUB_REPO: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Package release assets
         shell: bash
         run: |
           set -euo pipefail
-          VERSION="${GITHUB_REF_NAME#v}"
           rm -rf release
           mkdir -p release/openmemo
           cp -r dist server package.json package-lock.json README.md LICENSE release/openmemo/
@@ -101,9 +116,13 @@ jobs:
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
+          name: Release v${{ env.VERSION }}
+          draft: false
+          prerelease: false
           files: |
             release/*.tar.gz
             release/*.zip
             release/SHA256SUMS.txt
-          generate_release_notes: true
+          body_path: CHANGELOG.md
+          generate_release_notes: false
           fail_on_unmatched_files: true
