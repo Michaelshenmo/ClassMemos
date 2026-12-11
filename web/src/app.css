@@ -23,6 +23,27 @@ body {
   color: var(--md-sys-color-on-background);
   font-family: 'Roboto', 'Segoe UI', system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Only memo text is selectable; form controls must stay editable. */
+input,
+textarea,
+select,
+[contenteditable='true'],
+md-outlined-text-field,
+md-filled-text-field,
+md-outlined-select {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.memo-content,
+.memo-note,
+.memo-subject {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 a {
