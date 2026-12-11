@@ -4407,7 +4407,7 @@ function releaseRipple(ripple) {
   ripple.classList.add('ripple-leaving');
   ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
   // Fallback for WebViews that do not fire animationend reliably.
-  setTimeout(() => ripple.remove(), 400);
+  setTimeout(() => ripple.remove(), 650);
 }
 
 document.addEventListener('pointerdown', (event) => {
