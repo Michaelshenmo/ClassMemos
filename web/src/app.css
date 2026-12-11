@@ -1301,9 +1301,82 @@ a {
   margin-top: 4px;
 }
 
-/* Acrylic treatment for content cards, matching the sidebar and top bar. */
+/* Standard blur treatment for content cards. Advanced acrylic is opt-in. */
 .card,
 .stat-card {
+  background-color: color-mix(in srgb, var(--md-sys-color-surface-container-low) 82%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+  border-color: color-mix(in srgb, var(--md-sys-color-outline-variant) 82%, transparent);
+}
+
+/* ------------------------------- Setup / auth ------------------------------- */
+.centered-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 28px 18px;
+}
+
+.panel {
+  width: 100%;
+  max-width: 460px;
+  background-color: color-mix(in srgb, var(--md-sys-color-surface-container-low) 82%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 82%, transparent);
+  border-radius: var(--app-radius);
+  box-shadow: var(--app-shadow);
+  padding: 30px 28px;
+}
+
+.panel.wide {
+  max-width: 720px;
+}
+
+.panel h1 {
+  margin: 0 0 6px;
+  font-size: 1.5rem;
+}
+
+/* Advanced acrylic (opt-in from system settings). */
+:root.acrylic-advanced .sidebar {
+  background-color: color-mix(in srgb, var(--md-sys-color-surface-container-low) 58%, transparent);
+  background-image: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--md-sys-color-surface-bright) 28%, transparent),
+      transparent 45%
+    ),
+    var(--app-acrylic-noise);
+  background-size: auto, 160px 160px;
+  background-blend-mode: normal, soft-light;
+  -webkit-backdrop-filter: blur(30px) saturate(190%);
+  backdrop-filter: blur(30px) saturate(190%);
+  border-right-color: color-mix(in srgb, var(--md-sys-color-outline-variant) 72%, transparent);
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--md-sys-color-surface-bright) 32%, transparent),
+    10px 0 36px rgba(0, 0, 0, 0.08);
+}
+
+:root.acrylic-advanced .top-bar {
+  background-color: color-mix(in srgb, var(--md-sys-color-surface-container) 58%, transparent);
+  background-image: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--md-sys-color-surface-bright) 26%, transparent),
+      transparent 72%
+    ),
+    var(--app-acrylic-noise);
+  background-size: auto, 160px 160px;
+  background-blend-mode: normal, soft-light;
+  -webkit-backdrop-filter: blur(30px) saturate(190%);
+  backdrop-filter: blur(30px) saturate(190%);
+  border-bottom-color: color-mix(in srgb, var(--md-sys-color-outline-variant) 72%, transparent);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--md-sys-color-surface-bright) 26%, transparent),
+    0 10px 36px rgba(0, 0, 0, 0.07);
+}
+
+:root.acrylic-advanced .card,
+:root.acrylic-advanced .stat-card,
+:root.acrylic-advanced .panel {
   background-color: color-mix(in srgb, var(--md-sys-color-surface-container-low) 62%, transparent);
   background-image: linear-gradient(
       135deg,
@@ -1318,33 +1391,6 @@ a {
   border-color: color-mix(in srgb, var(--md-sys-color-outline-variant) 72%, transparent);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--md-sys-color-surface-bright) 24%, transparent),
     0 10px 30px rgba(0, 0, 0, 0.06);
-}
-
-/* ------------------------------- Setup / auth ------------------------------- */
-.centered-page {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 28px 18px;
-}
-
-.panel {
-  width: 100%;
-  max-width: 460px;
-  background: var(--md-sys-color-surface-container-low);
-  border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: var(--app-radius);
-  box-shadow: var(--app-shadow);
-  padding: 30px 28px;
-}
-
-.panel.wide {
-  max-width: 720px;
-}
-
-.panel h1 {
-  margin: 0 0 6px;
-  font-size: 1.5rem;
 }
 
 /* ------------------------------- Footer / toast ------------------------------- */
@@ -1424,20 +1470,10 @@ a {
   display: flex;
   flex-direction: column;
   padding: 16px 12px;
-  background-color: color-mix(in srgb, var(--md-sys-color-surface-container-low) 58%, transparent);
-  background-image: linear-gradient(
-      135deg,
-      color-mix(in srgb, var(--md-sys-color-surface-bright) 28%, transparent),
-      transparent 45%
-    ),
-    var(--app-acrylic-noise);
-  background-size: auto, 160px 160px;
-  background-blend-mode: normal, soft-light;
-  -webkit-backdrop-filter: blur(30px) saturate(190%);
-  backdrop-filter: blur(30px) saturate(190%);
-  border-right: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 72%, transparent);
-  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--md-sys-color-surface-bright) 32%, transparent),
-    10px 0 36px rgba(0, 0, 0, 0.08);
+  background-color: color-mix(in srgb, var(--md-sys-color-surface-container-low) 82%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  border-right: 1px solid var(--md-sys-color-outline-variant);
   transition: width 0.24s cubic-bezier(0.2, 0, 0, 1),
     flex-basis 0.24s cubic-bezier(0.2, 0, 0, 1), padding 0.24s cubic-bezier(0.2, 0, 0, 1);
   z-index: 40;
@@ -1630,20 +1666,10 @@ a {
   align-items: center;
   gap: 14px;
   padding: 14px 24px;
-  background-color: color-mix(in srgb, var(--md-sys-color-surface-container) 58%, transparent);
-  background-image: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--md-sys-color-surface-bright) 26%, transparent),
-      transparent 72%
-    ),
-    var(--app-acrylic-noise);
-  background-size: auto, 160px 160px;
-  background-blend-mode: normal, soft-light;
-  -webkit-backdrop-filter: blur(30px) saturate(190%);
-  backdrop-filter: blur(30px) saturate(190%);
-  border-bottom: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 72%, transparent);
-  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--md-sys-color-surface-bright) 26%, transparent),
-    0 10px 36px rgba(0, 0, 0, 0.07);
+  background-color: color-mix(in srgb, var(--md-sys-color-surface-container) 88%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
   flex-wrap: wrap;
 }
 
@@ -2057,6 +2083,10 @@ md-icon-button .mi-svg {
 
 .device-auth-error {
   margin-top: 12px;
+}
+
+.device-failure-reason {
+  margin: 0 0 6px;
 }
 
 .device-failure-card {

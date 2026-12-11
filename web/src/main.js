@@ -21,6 +21,11 @@ import {
 
 applyStoredTheme();
 
+/** Toggle the opt-in acrylic treatment without a page reload. */
+function applyAcrylic(enabled) {
+  document.documentElement.classList.toggle('acrylic-advanced', Boolean(enabled));
+}
+
 const app = document.getElementById('app');
 
 const state = {
@@ -31,7 +36,7 @@ const state = {
   classes: [],
   currentClassId: localStorage.getItem('std_class') || null,
   view: 'today',
-  settings: { siteName: 'OpenMemo', subtitle: '每日作业与班级公告' },
+  settings: { siteName: 'OpenMemo', subtitle: '每日作业与班级公告', advancedAcrylic: false },
   today: null,
   editingToday: false,
   history: { items: [], page: 1, pageSize: 20, total: 0, from: '', to: '', expanded: new Set(), editingId: null },
@@ -415,10 +420,6 @@ function cleanDeviceUrl() {
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
-function goToPasswordLogin() {
-  window.location.replace(cleanDeviceUrl() || '/');
-}
-
 async function renderDeviceLogin() {
   const params = deviceQueryParams();
   const brand = h(
@@ -575,12 +576,12 @@ function renderDeviceFailure(panel, brand, err, params) {
       'p',
       {},
       '打开悬浮工具栏（默认在左下角）轻触其中的 ',
-      iconEl({ text: 'about_button' }),
+      iconEl({ text: 'info' }),
       h('strong', { text: '关于' }),
       ' 按钮'
     ),
-    h('p', {}, '轻触 ', iconEl({ text: 'help_rounded' }), h('strong', { text: '遇到问题？' })),
-    h('p', {}, '轻触 ', iconEl({ text: 'perm_device_info_rounded' }), h('strong', { text: '设备信息' })),
+    h('p', {}, '轻触 ', iconEl({ text: 'help' }), h('strong', { text: '遇到问题？' })),
+    h('p', {}, '轻触 ', iconEl({ text: 'perm_device_information' }), h('strong', { text: '设备信息' })),
     h('p', { text: '滑动到【用户与设备标识】一栏，查看信息' }),
     h(
       'p',
@@ -634,20 +635,14 @@ function renderDeviceFailure(panel, brand, err, params) {
   panel.replaceChildren(
     brand,
     infoCard,
+    h('p', {
+      class: 'error-text device-failure-reason',
+      text: `错误原因：${err?.message || '设备登录失败'}`
+    }),
     err?.data?.requestId
       ? h('p', { class: 'muted mono', text: `请求 ID：${err.data.requestId}` })
       : null,
-    guide,
-    h(
-      'div',
-      { class: 'actions', style: { marginTop: '16px' } },
-      h(
-        'md-filled-button',
-        { '@click': goToPasswordLogin },
-        iconEl({ slot: 'icon', text: 'login' }),
-        '使用密码登录'
-      )
-    )
+    guide
   );
 }
 
@@ -4156,6 +4151,16 @@ function renderSettings(main) {
   );
   timezone.value = String(settings.timezoneOffset ?? 480);
 
+  const advancedSwitch = h('md-switch', { selected: settings.advancedAcrylic === true });
+  advancedSwitch.addEventListener('change', async () => {
+    if (!advancedSwitch.selected) return;
+    const ok = await confirmDialog(
+      '高级亚克力特效会启用更强烈的实时模糊、噪点与高光渲染，在性能较差的设备上可能造成卡顿。确定要启用吗？',
+      '仍然启用'
+    );
+    if (!ok) advancedSwitch.selected = false;
+  });
+
   const save = h(
     'md-filled-button',
     {
@@ -4165,9 +4170,18 @@ function renderSettings(main) {
           const data = await api.saveSettings({
             siteName: siteName.value,
             subtitle: subtitle.value,
-            timezoneOffset: Number(timezone.value)
+            timezoneOffset: Number(timezone.value),
+            advancedAcrylic: Boolean(advancedSwitch.selected)
           });
-          state.settings = { ...state.settings, ...data.settings };
+          const nextSettings = { ...state.settings, ...data.settings };
+          state.settings = nextSettings;
+          if (state.manage.overview) {
+            state.manage.overview.settings = {
+              ...(state.manage.overview.settings || {}),
+              ...data.settings
+            };
+          }
+          applyAcrylic(nextSettings.advancedAcrylic === true);
           toast('设置已保存');
           refreshContent();
         } catch (err) {
@@ -4187,6 +4201,20 @@ function renderSettings(main) {
       h('div', { class: 'card-head' }, iconEl({ text: 'settings' }), h('h3', { text: '系统设置' })),
       h('div', { class: 'form-grid' }, siteName, subtitle),
       h('div', { style: { marginTop: '14px' } }, timezone),
+      h(
+        'div',
+        { class: 'login-setting-row', style: { marginTop: '14px' } },
+        h(
+          'div',
+          {},
+          h('div', { class: 'login-setting-label', text: '启用高级亚克力特效' }),
+          h('div', {
+            class: 'muted',
+            text: '使用更强烈的模糊、噪点与高光；性能较差的设备可能出现卡顿。'
+          })
+        ),
+        advancedSwitch
+      ),
       h('div', { class: 'actions', style: { marginTop: '16px' } }, save)
     )
   );
@@ -4341,6 +4369,7 @@ async function boot() {
       return;
     }
     state.settings = { ...state.settings, ...status.settings };
+    applyAcrylic(state.settings.advancedAcrylic === true);
     document.title = state.settings.siteName || 'OpenMemo';
 
     const me = await api.me();

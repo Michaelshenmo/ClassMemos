@@ -56,6 +56,7 @@ function defaultDb() {
     settings: {
       siteName: 'OpenMemo',
       subtitle: '每日作业与班级公告',
+      advancedAcrylic: false,
       timezoneOffset: 480,
       defaultGroupId: null,
       allowPasswordLogin: true,
@@ -336,6 +337,7 @@ export function publicSettings(settings) {
   return {
     siteName: settings.siteName,
     subtitle: settings.subtitle,
+    advancedAcrylic: settings.advancedAcrylic === true,
     timezoneOffset: normalizeOffset(settings.timezoneOffset),
     allowPasswordLogin: settings.allowPasswordLogin !== false,
     allowDeviceLogin: settings.allowDeviceLogin !== false,
