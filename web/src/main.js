@@ -4202,35 +4202,83 @@ async function boot() {
   }
 }
 
-function createSidebarRipple(button, event) {
-  let container = button.querySelector('.ripple-container');
+/*
+ * Material-style pointer ripple, matching Cloudreve's MUI TouchRipple look:
+ * the wave expands from the pointer to 30% opacity and stays visible until the
+ * pointer is released, then fades out. Only one ripple is created per press,
+ * including WebViews that synthesize a mouse event after a touch.
+ */
+const RIPPLE_TARGETS = '.side-item, .side-sub-item, .user-chip, .history-head';
+const activeRipples = new Map();
+const recentTouches = new WeakMap();
+
+function createRipple(host, event) {
+  let container = host.querySelector('.ripple-container');
   if (!container) {
     container = document.createElement('span');
     container.className = 'ripple-container';
-    button.append(container);
+    host.append(container);
   }
-  const rect = button.getBoundingClientRect();
+  const rect = host.getBoundingClientRect();
   const x = event.clientX - rect.left;
   const y = event.clientY - rect.top;
   const radius = Math.hypot(Math.max(x, rect.width - x), Math.max(y, rect.height - y));
   const ripple = document.createElement('span');
-  ripple.className = 'ripple';
+  ripple.className = 'ripple ripple-visible';
   ripple.style.left = `${x}px`;
   ripple.style.top = `${y}px`;
   ripple.style.width = `${radius * 2}px`;
   ripple.style.height = `${radius * 2}px`;
   container.append(ripple);
+  return ripple;
+}
+
+function releaseRipple(ripple) {
+  if (!ripple || ripple.dataset.leaving === '1') return;
+  ripple.dataset.leaving = '1';
+  ripple.classList.remove('ripple-visible');
+  ripple.classList.add('ripple-leaving');
   ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
+  // Fallback for WebViews that do not fire animationend reliably.
+  setTimeout(() => ripple.remove(), 400);
 }
 
 document.addEventListener('pointerdown', (event) => {
-  const button =
-    event.target instanceof Element
-      ? event.target.closest('.side-item, .side-sub-item, .user-chip, .history-head')
-      : null;
-  if (!button) return;
-  createSidebarRipple(button, event);
+  if (event.isPrimary === false || event.button !== 0 || activeRipples.has(event.pointerId)) return;
+  const host = event.target instanceof Element ? event.target.closest(RIPPLE_TARGETS) : null;
+  if (!host || host.disabled) return;
+
+  const now = performance.now();
+  const lastTouch = recentTouches.get(host);
+  if (
+    event.pointerType === 'mouse' &&
+    (event.sourceCapabilities?.firesTouchEvents ||
+      (event.sourceCapabilities == null &&
+        lastTouch &&
+        now - lastTouch.at < 800 &&
+        Math.hypot(event.clientX - lastTouch.x, event.clientY - lastTouch.y) <= 32))
+  ) {
+    return;
+  }
+  if (event.pointerType === 'touch') {
+    recentTouches.set(host, { x: event.clientX, y: event.clientY, at: now });
+  }
+
+  activeRipples.set(event.pointerId, createRipple(host, event));
 });
+
+for (const type of ['pointerup', 'pointercancel']) {
+  document.addEventListener(
+    type,
+    (event) => {
+      const ripple = activeRipples.get(event.pointerId);
+      if (!ripple) return;
+      activeRipples.delete(event.pointerId);
+      releaseRipple(ripple);
+    },
+    true
+  );
+}
 
 startAnnouncementPolling();
 boot();
