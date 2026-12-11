@@ -4396,6 +4396,7 @@ function createRipple(host, event) {
   ripple.style.top = `${y}px`;
   ripple.style.width = `${radius * 2}px`;
   ripple.style.height = `${radius * 2}px`;
+  ripple.dataset.startedAt = String(performance.now());
   container.append(ripple);
   return ripple;
 }
@@ -4403,11 +4404,33 @@ function createRipple(host, event) {
 function releaseRipple(ripple) {
   if (!ripple || ripple.dataset.leaving === '1') return;
   ripple.dataset.leaving = '1';
-  ripple.classList.remove('ripple-visible');
-  ripple.classList.add('ripple-leaving');
-  ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
-  // Fallback for WebViews that do not fire animationend reliably.
-  setTimeout(() => ripple.remove(), 650);
+
+  let leaving = false;
+  const startLeave = () => {
+    if (leaving) return;
+    leaving = true;
+    ripple.classList.remove('ripple-visible');
+    ripple.classList.add('ripple-leaving');
+    ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
+    // Fallback for WebViews that do not fire animationend reliably.
+    setTimeout(() => ripple.remove(), 650);
+  };
+
+  // A quick tap must still play the full expand animation before fading out.
+  const animation = typeof ripple.getAnimations === 'function' ? ripple.getAnimations()[0] : null;
+  if (animation && animation.playState !== 'finished') {
+    animation.finished.then(startLeave, startLeave);
+    return;
+  }
+  if (animation) {
+    startLeave();
+    return;
+  }
+
+  const style = getComputedStyle(ripple);
+  const duration = (Number.parseFloat(style.animationDuration) || 0.55) * 1000;
+  const elapsed = performance.now() - Number(ripple.dataset.startedAt || 0);
+  setTimeout(startLeave, Math.max(0, duration - elapsed));
 }
 
 document.addEventListener('pointerdown', (event) => {
