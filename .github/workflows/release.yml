@@ -46,11 +46,10 @@ jobs:
         uses: orhun/git-cliff-action@v4
         with:
           config: .git-cliff.toml
-          args: --current
+          args: --current --offline
         env:
           OUTPUT: CHANGELOG.md
           GITHUB_REPO: ${{ github.repository }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Package release assets
         shell: bash
