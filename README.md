@@ -19,13 +19,23 @@ npm start
 默认监听 `http://localhost:3000`。运行时数据保存在 `server/data/`，也可以通过
 `OPENMEMO_DATA_DIR` 指定其他目录。
 
-## 测试
+## 本地烟雾测试
 
 ```bash
 npm test
 ```
 
 测试会启动一个临时服务实例并检查健康接口与状态接口。
+
+## 测试构建
+
+每次提交都会触发 `Build Test OpenMemo` 工作流，构建并上传测试包：
+
+- `openmemo-<version>+test.<short-sha>.tar.gz`
+- `openmemo-<version>+test.<short-sha>.zip`
+- `SHA256SUMS.txt`
+
+测试构建只作为 Actions Artifact 保留 14 天，不会创建 GitHub Release。
 
 ## Docker
 

@@ -1,0 +1,82 @@
+name: Build Test OpenMemo
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Prepare test version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${GITHUB_SHA::7}"
+          BASE_VERSION="$(node -p "require('./package.json').version")"
+          TEST_VERSION="${BASE_VERSION}+test.${SHORT_SHA}"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "test_version=${TEST_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Test version: ${TEST_VERSION}"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Package test build
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/set-build-version.mjs "${{ steps.version.outputs.test_version }}"
+          rm -rf test-build
+          mkdir -p test-build/openmemo
+          cp -r dist server package.json package-lock.json README.md LICENSE test-build/openmemo/
+          cd test-build
+          tar -czf "openmemo-${{ steps.version.outputs.test_version }}.tar.gz" openmemo
+          zip -qr "openmemo-${{ steps.version.outputs.test_version }}.zip" openmemo
+          sha256sum \
+            "openmemo-${{ steps.version.outputs.test_version }}.tar.gz" \
+            "openmemo-${{ steps.version.outputs.test_version }}.zip" > SHA256SUMS.txt
+
+      - name: Write job summary
+        shell: bash
+        run: |
+          echo "### Test build" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Version: \`${{ steps.version.outputs.test_version }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Commit: \`${{ github.sha }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Branch: \`${{ github.ref_name }}\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload test build
+        uses: actions/upload-artifact@v4
+        with:
+          name: openmemo-test-${{ steps.version.outputs.short_sha }}
+          path: |
+            test-build/*.tar.gz
+            test-build/*.zip
+            test-build/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
