@@ -7,7 +7,9 @@ import { ALL_PERMISSION_KEYS, DEFAULT_USER_PERMISSIONS, DEFAULT_GROUP_ATTRIBUTES
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export const SERVER_DIR = __dirname;
-export const DATA_DIR = path.join(__dirname, 'data');
+export const DATA_DIR = process.env.OPENMEMO_DATA_DIR
+  ? path.resolve(process.env.OPENMEMO_DATA_DIR)
+  : path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const SECRET_FILE = path.join(DATA_DIR, 'secret.key');
 

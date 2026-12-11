@@ -21,3 +21,6 @@ vite.config.ts.timestamp-*
 
 # Runtime data (database, generated secret)
 server/data/
+
+# Local release artifacts
+release/

@@ -9,6 +9,7 @@
     "dev:server": "node --env-file-if-exists=.env --watch server/index.js",
     "dev:web": "vite",
     "build": "vite build",
+    "test": "node scripts/smoke-test.mjs",
     "start": "node --env-file-if-exists=.env server/index.js",
     "preview": "npm run build && npm start"
   },
