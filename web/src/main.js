@@ -1440,12 +1440,17 @@ function historyRow(memo) {
   const chevron = iconEl({ text: expanded ? 'expand_more' : 'chevron_right' });
   const countPill = h('span', { class: 'count-pill', text: `${(memo.items || []).length} 项作业` });
 
-  const body = h('div', { class: `history-body${expanded ? '' : ' hidden'}` });
+  const bodyInner = h('div', { class: 'history-body-inner' });
+  const body = h(
+    'div',
+    { class: `history-body${expanded ? ' expanded' : ''}` },
+    bodyInner
+  );
 
   function renderBody() {
-    body.replaceChildren();
+    bodyInner.replaceChildren();
     if (state.history.editingId === memo.id) {
-      body.append(
+      bodyInner.append(
         memoEditor(memo, {
           onSave: async (payload) => {
             try {
@@ -1472,7 +1477,7 @@ function historyRow(memo) {
       return;
     }
 
-    body.append(renderMemoContent(memo));
+    bodyInner.append(renderMemoContent(memo));
     const actions = h('div', { class: 'editor-actions', style: { marginTop: '14px' } });
     if (can('memo.edit_history')) {
       actions.append(
@@ -1514,7 +1519,7 @@ function historyRow(memo) {
         )
       );
     }
-    if (actions.childNodes.length) body.append(actions);
+    if (actions.childNodes.length) bodyInner.append(actions);
   }
 
   const head = h(
@@ -1522,14 +1527,14 @@ function historyRow(memo) {
     {
       class: 'history-head',
       '@click': () => {
-        const open = !body.classList.contains('hidden');
+        const open = body.classList.contains('expanded');
         if (open) {
-          body.classList.add('hidden');
+          body.classList.remove('expanded');
           state.history.expanded.delete(memo.id);
           if (state.history.editingId === memo.id) state.history.editingId = null;
           chevron.textContent = 'chevron_right';
         } else {
-          body.classList.remove('hidden');
+          body.classList.add('expanded');
           state.history.expanded.add(memo.id);
           chevron.textContent = 'expand_more';
           renderBody();
