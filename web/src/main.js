@@ -4370,10 +4370,11 @@ async function boot() {
 }
 
 /*
- * Material-style pointer ripple, matching Cloudreve's MUI TouchRipple look:
- * the wave expands from the pointer to 30% opacity and stays visible until the
- * pointer is released, then fades out. Only one ripple is created per press,
- * including WebViews that synthesize a mouse event after a touch.
+ * Material-style pointer ripple, mirroring Cloudreve's MUI TouchRipple:
+ * the outer circle expands from 10% to 30% opacity while an inner child fades
+ * out on release. A quick tap therefore starts fading immediately instead of
+ * waiting for the expand animation to finish. Only one ripple is created per
+ * press, including WebViews that synthesize a mouse event after a touch.
  */
 const RIPPLE_TARGETS = '.side-item, .side-sub-item, .user-chip, .history-head';
 const activeRipples = new Map();
@@ -4396,7 +4397,9 @@ function createRipple(host, event) {
   ripple.style.top = `${y}px`;
   ripple.style.width = `${radius * 2}px`;
   ripple.style.height = `${radius * 2}px`;
-  ripple.dataset.startedAt = String(performance.now());
+  const child = document.createElement('span');
+  child.className = 'ripple-child';
+  ripple.append(child);
   container.append(ripple);
   return ripple;
 }
@@ -4404,43 +4407,17 @@ function createRipple(host, event) {
 function releaseRipple(ripple) {
   if (!ripple || ripple.dataset.leaving === '1') return;
   ripple.dataset.leaving = '1';
-
-  const startLeave = () => {
-    // Both a quick tap and a long press use this same exit animation, so the
-    // fade always starts from the fully expanded ripple.
-    ripple.classList.remove('ripple-visible');
-    ripple.classList.add('ripple-leaving');
-    ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
-    // Fallback for WebViews that do not fire animationend reliably.
-    setTimeout(() => ripple.remove(), 800);
-  };
-
-  // A quick tap must still play the full expand animation before fading out,
-  // exactly like releasing a long press.
-  const animation = typeof ripple.getAnimations === 'function' ? ripple.getAnimations()[0] : null;
-  if (animation?.playState === 'finished') {
-    startLeave();
+  const child = ripple.querySelector('.ripple-child');
+  if (!child) {
+    ripple.remove();
     return;
   }
-
-  let entered = false;
-  let fallback = null;
-  const finishEnter = () => {
-    if (entered) return;
-    entered = true;
-    ripple.removeEventListener('animationend', onEnterEnd);
-    if (fallback) clearTimeout(fallback);
-    startLeave();
-  };
-  const onEnterEnd = (event) => {
-    if (event.animationName === 'ripple-enter') finishEnter();
-  };
-  ripple.addEventListener('animationend', onEnterEnd);
-
-  const style = getComputedStyle(ripple);
-  const duration = (Number.parseFloat(style.animationDuration) || 0.55) * 1000;
-  const elapsed = performance.now() - Number(ripple.dataset.startedAt || 0);
-  fallback = setTimeout(finishEnter, Math.max(0, duration - elapsed) + 60);
+  // MUI removes the ripple after its fixed 550ms exit duration, even when the
+  // expand animation is still running.
+  child.classList.add('ripple-child-leaving');
+  child.addEventListener('animationend', () => ripple.remove(), { once: true });
+  // Fallback for WebViews that do not fire animationend reliably.
+  setTimeout(() => ripple.remove(), 700);
 }
 
 document.addEventListener('pointerdown', (event) => {

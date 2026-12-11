@@ -2091,11 +2091,12 @@ md-icon-button .mi-svg {
   z-index: 0;
 }
 
+/* Mirrors MUI/Cloudreve TouchRipple: the outer circle expands while the inner
+   child fades out independently, so releasing a quick tap starts fading at once. */
 .ripple {
   position: absolute;
   display: block;
   border-radius: 50%;
-  background: currentColor;
   opacity: 0;
   transform: translate(-50%, -50%) scale(0);
   pointer-events: none;
@@ -2103,11 +2104,21 @@ md-icon-button .mi-svg {
 }
 
 .ripple.ripple-visible {
-  animation: ripple-enter 0.55s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  opacity: 0.3;
+  transform: translate(-50%, -50%) scale(1);
+  animation: ripple-enter 0.55s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.ripple.ripple-leaving {
-  animation: ripple-exit 0.6s cubic-bezier(0.2, 0, 0.2, 1) forwards;
+.ripple-child {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ripple-child.ripple-child-leaving {
+  animation: ripple-exit 0.55s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
 @keyframes ripple-enter {
@@ -2124,19 +2135,20 @@ md-icon-button .mi-svg {
 
 @keyframes ripple-exit {
   from {
-    transform: translate(-50%, -50%) scale(1);
-    opacity: 0.3;
+    opacity: 1;
   }
 
   to {
-    transform: translate(-50%, -50%) scale(1);
     opacity: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ripple.ripple-visible,
-  .ripple.ripple-leaving {
+  .ripple.ripple-visible {
+    animation-duration: 1ms;
+  }
+
+  .ripple-child.ripple-child-leaving {
     animation-duration: 1ms;
   }
 }
