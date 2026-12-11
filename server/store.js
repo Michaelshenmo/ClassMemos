@@ -37,6 +37,15 @@ export function normalizeOffset(value) {
   return Math.max(-720, Math.min(840, Math.round(num)));
 }
 
+const BLUR_TYPES = new Set(['solid', 'mica', 'acrylic']);
+
+/** Valid blur modes: solid (default), mica, acrylic. */
+export function normalizeBlurType(value, legacyAdvanced = false) {
+  const type = String(value ?? '').trim();
+  if (BLUR_TYPES.has(type)) return type;
+  return legacyAdvanced ? 'acrylic' : 'solid';
+}
+
 /* Configured timezone offset in minutes (default UTC+8). Updated on every load. */
 let configuredOffset = 480;
 
@@ -56,7 +65,7 @@ function defaultDb() {
     settings: {
       siteName: 'OpenMemo',
       subtitle: '每日作业与班级公告',
-      advancedAcrylic: false,
+      blurType: 'solid',
       timezoneOffset: 480,
       defaultGroupId: null,
       allowPasswordLogin: true,
@@ -121,10 +130,18 @@ export function loadDb() {
   }
 
   const base = defaultDb();
+  const parsedSettings = parsed.settings || {};
+  const hadBlurType = BLUR_TYPES.has(String(parsedSettings.blurType ?? '').trim());
   const db = {
     ...base,
     ...parsed,
-    settings: { ...base.settings, ...(parsed.settings || {}) },
+    settings: {
+      ...base.settings,
+      ...parsedSettings,
+      blurType: hadBlurType
+        ? parsedSettings.blurType
+        : normalizeBlurType(undefined, parsedSettings.advancedAcrylic === true)
+    },
     classes: Array.isArray(parsed.classes) ? parsed.classes : [],
     groups: Array.isArray(parsed.groups) ? parsed.groups : [],
     users: Array.isArray(parsed.users) ? parsed.users : [],
@@ -142,7 +159,7 @@ export function loadDb() {
   configuredOffset = normalizeOffset(db.settings.timezoneOffset);
 
   const migrated = migrateLegacyRoles(db);
-  if (migrated) saveDb(db);
+  if (migrated || !hadBlurType) saveDb(db);
   if (archiveIfNeeded(db)) saveDb(db);
   return db;
 }
@@ -337,7 +354,7 @@ export function publicSettings(settings) {
   return {
     siteName: settings.siteName,
     subtitle: settings.subtitle,
-    advancedAcrylic: settings.advancedAcrylic === true,
+    blurType: normalizeBlurType(settings.blurType, settings.advancedAcrylic === true),
     timezoneOffset: normalizeOffset(settings.timezoneOffset),
     allowPasswordLogin: settings.allowPasswordLogin !== false,
     allowDeviceLogin: settings.allowDeviceLogin !== false,

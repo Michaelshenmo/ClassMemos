@@ -1301,13 +1301,10 @@ a {
   margin-top: 4px;
 }
 
-/* Standard blur treatment for content cards. Advanced acrylic is opt-in. */
+/* Default solid surface; Mica and Acrylic are opt-in blur modes. */
 .card,
 .stat-card {
-  background-color: color-mix(in srgb, var(--md-sys-color-surface-container-low) 82%, transparent);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
-  backdrop-filter: blur(16px) saturate(140%);
-  border-color: color-mix(in srgb, var(--md-sys-color-outline-variant) 82%, transparent);
+  background-color: var(--md-sys-color-surface-container-low);
 }
 
 /* ------------------------------- Setup / auth ------------------------------- */
@@ -1321,10 +1318,8 @@ a {
 .panel {
   width: 100%;
   max-width: 460px;
-  background-color: color-mix(in srgb, var(--md-sys-color-surface-container-low) 82%, transparent);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
-  backdrop-filter: blur(16px) saturate(140%);
-  border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 82%, transparent);
+  background-color: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--md-sys-color-outline-variant);
   border-radius: var(--app-radius);
   box-shadow: var(--app-shadow);
   padding: 30px 28px;
@@ -1340,7 +1335,32 @@ a {
 }
 
 /* Advanced acrylic (opt-in from system settings). */
-:root.acrylic-advanced .sidebar {
+/* Mica: translucent tinted blur without grain. */
+:root[data-blur='mica'] .sidebar {
+  background-color: color-mix(in srgb, var(--md-sys-color-surface-container-low) 88%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(20px) saturate(150%);
+  border-right-color: color-mix(in srgb, var(--md-sys-color-outline-variant) 90%, transparent);
+}
+
+:root[data-blur='mica'] .top-bar {
+  background-color: color-mix(in srgb, var(--md-sys-color-surface-container) 90%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  border-bottom-color: color-mix(in srgb, var(--md-sys-color-outline-variant) 90%, transparent);
+}
+
+:root[data-blur='mica'] .card,
+:root[data-blur='mica'] .stat-card,
+:root[data-blur='mica'] .panel {
+  background-color: color-mix(in srgb, var(--md-sys-color-surface-container-low) 88%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  border-color: color-mix(in srgb, var(--md-sys-color-outline-variant) 86%, transparent);
+}
+
+/* Acrylic: stronger tinted blur with grain and highlights. */
+:root[data-blur='acrylic'] .sidebar {
   background-color: color-mix(in srgb, var(--md-sys-color-surface-container-low) 58%, transparent);
   background-image: linear-gradient(
       135deg,
@@ -1357,7 +1377,7 @@ a {
     10px 0 36px rgba(0, 0, 0, 0.08);
 }
 
-:root.acrylic-advanced .top-bar {
+:root[data-blur='acrylic'] .top-bar {
   background-color: color-mix(in srgb, var(--md-sys-color-surface-container) 58%, transparent);
   background-image: linear-gradient(
       180deg,
@@ -1374,9 +1394,9 @@ a {
     0 10px 36px rgba(0, 0, 0, 0.07);
 }
 
-:root.acrylic-advanced .card,
-:root.acrylic-advanced .stat-card,
-:root.acrylic-advanced .panel {
+:root[data-blur='acrylic'] .card,
+:root[data-blur='acrylic'] .stat-card,
+:root[data-blur='acrylic'] .panel {
   background-color: color-mix(in srgb, var(--md-sys-color-surface-container-low) 62%, transparent);
   background-image: linear-gradient(
       135deg,
@@ -1470,9 +1490,7 @@ a {
   display: flex;
   flex-direction: column;
   padding: 16px 12px;
-  background-color: color-mix(in srgb, var(--md-sys-color-surface-container-low) 82%, transparent);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  backdrop-filter: blur(18px) saturate(140%);
+  background-color: var(--md-sys-color-surface-container-low);
   border-right: 1px solid var(--md-sys-color-outline-variant);
   transition: width 0.24s cubic-bezier(0.2, 0, 0, 1),
     flex-basis 0.24s cubic-bezier(0.2, 0, 0, 1), padding 0.24s cubic-bezier(0.2, 0, 0, 1);
@@ -1666,9 +1684,7 @@ a {
   align-items: center;
   gap: 14px;
   padding: 14px 24px;
-  background-color: color-mix(in srgb, var(--md-sys-color-surface-container) 88%, transparent);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
-  backdrop-filter: blur(16px) saturate(140%);
+  background-color: var(--md-sys-color-surface-container);
   border-bottom: 1px solid var(--md-sys-color-outline-variant);
   flex-wrap: wrap;
 }

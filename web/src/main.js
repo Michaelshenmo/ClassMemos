@@ -21,9 +21,10 @@ import {
 
 applyStoredTheme();
 
-/** Toggle the opt-in acrylic treatment without a page reload. */
-function applyAcrylic(enabled) {
-  document.documentElement.classList.toggle('acrylic-advanced', Boolean(enabled));
+/** Apply the selected background blur mode without a page reload. */
+function applyBlurType(type) {
+  const next = ['solid', 'mica', 'acrylic'].includes(type) ? type : 'solid';
+  document.documentElement.dataset.blur = next;
 }
 
 const app = document.getElementById('app');
@@ -36,7 +37,7 @@ const state = {
   classes: [],
   currentClassId: localStorage.getItem('std_class') || null,
   view: 'today',
-  settings: { siteName: 'OpenMemo', subtitle: '每日作业与班级公告', advancedAcrylic: false },
+  settings: { siteName: 'OpenMemo', subtitle: '每日作业与班级公告', blurType: 'solid' },
   today: null,
   editingToday: false,
   history: { items: [], page: 1, pageSize: 20, total: 0, from: '', to: '', expanded: new Set(), editingId: null },
@@ -4151,14 +4152,37 @@ function renderSettings(main) {
   );
   timezone.value = String(settings.timezoneOffset ?? 480);
 
-  const advancedSwitch = h('md-switch', { selected: settings.advancedAcrylic === true });
-  advancedSwitch.addEventListener('change', async () => {
-    if (!advancedSwitch.selected) return;
-    const ok = await confirmDialog(
-      '高级亚克力特效会启用更强烈的实时模糊、噪点与高光渲染，在性能较差的设备上可能造成卡顿。确定要启用吗？',
-      '仍然启用'
-    );
-    if (!ok) advancedSwitch.selected = false;
+  const blurType = h('md-outlined-select', {
+    class: 'field',
+    label: '模糊类型',
+    supportingText: '该选项用于设置元素背景模糊类型'
+  });
+  [
+    { value: 'solid', label: '纯色' },
+    { value: 'mica', label: '云母' },
+    { value: 'acrylic', label: '亚克力' }
+  ].forEach((option) =>
+    blurType.append(
+      h('md-select-option', { value: option.value }, h('div', { slot: 'headline', text: option.label }))
+    )
+  );
+  blurType.value = ['solid', 'mica', 'acrylic'].includes(settings.blurType)
+    ? settings.blurType
+    : 'solid';
+  let previousBlurType = blurType.value;
+  blurType.addEventListener('change', async () => {
+    const next = blurType.value;
+    if (next === 'acrylic' && previousBlurType !== 'acrylic') {
+      const ok = await confirmDialog(
+        '亚克力特效会启用更强烈的实时模糊、噪点与高光渲染，在性能较差的设备上可能造成卡顿。确定要使用吗？',
+        '仍然使用'
+      );
+      if (!ok) {
+        blurType.value = previousBlurType;
+        return;
+      }
+    }
+    previousBlurType = blurType.value;
   });
 
   const save = h(
@@ -4171,7 +4195,7 @@ function renderSettings(main) {
             siteName: siteName.value,
             subtitle: subtitle.value,
             timezoneOffset: Number(timezone.value),
-            advancedAcrylic: Boolean(advancedSwitch.selected)
+            blurType: blurType.value
           });
           const nextSettings = { ...state.settings, ...data.settings };
           state.settings = nextSettings;
@@ -4181,7 +4205,7 @@ function renderSettings(main) {
               ...data.settings
             };
           }
-          applyAcrylic(nextSettings.advancedAcrylic === true);
+          applyBlurType(nextSettings.blurType);
           toast('设置已保存');
           refreshContent();
         } catch (err) {
@@ -4201,20 +4225,7 @@ function renderSettings(main) {
       h('div', { class: 'card-head' }, iconEl({ text: 'settings' }), h('h3', { text: '系统设置' })),
       h('div', { class: 'form-grid' }, siteName, subtitle),
       h('div', { style: { marginTop: '14px' } }, timezone),
-      h(
-        'div',
-        { class: 'login-setting-row', style: { marginTop: '14px' } },
-        h(
-          'div',
-          {},
-          h('div', { class: 'login-setting-label', text: '启用高级亚克力特效' }),
-          h('div', {
-            class: 'muted',
-            text: '使用更强烈的模糊、噪点与高光；性能较差的设备可能出现卡顿。'
-          })
-        ),
-        advancedSwitch
-      ),
+      h('div', { style: { marginTop: '14px' } }, blurType),
       h('div', { class: 'actions', style: { marginTop: '16px' } }, save)
     )
   );
@@ -4369,7 +4380,7 @@ async function boot() {
       return;
     }
     state.settings = { ...state.settings, ...status.settings };
-    applyAcrylic(state.settings.advancedAcrylic === true);
+    applyBlurType(state.settings.blurType);
     document.title = state.settings.siteName || 'OpenMemo';
 
     const me = await api.me();

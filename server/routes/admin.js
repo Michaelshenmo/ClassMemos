@@ -7,6 +7,7 @@ import {
   serializeClass,
   dateKeyAt,
   normalizeOffset,
+  normalizeBlurType,
   normalizeSn,
   normalizeMac,
   formatMac
@@ -186,10 +187,10 @@ router.put('/admin/settings', requireAuth, (req, res) => {
     ...db.settings,
     siteName: String(body.siteName ?? db.settings.siteName).trim() || db.settings.siteName,
     subtitle: String(body.subtitle ?? db.settings.subtitle).trim(),
-    advancedAcrylic:
-      body.advancedAcrylic !== undefined
-        ? body.advancedAcrylic === true
-        : db.settings.advancedAcrylic === true,
+    blurType:
+      body.blurType !== undefined
+        ? normalizeBlurType(body.blurType)
+        : normalizeBlurType(db.settings.blurType, db.settings.advancedAcrylic === true),
     timezoneOffset: nextTimezone
   };
   db.lastArchiveDate = dateKeyAt(nextTimezone);
