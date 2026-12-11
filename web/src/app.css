@@ -1894,6 +1894,78 @@ md-icon-button .mi-svg {
   color: var(--md-sys-color-on-surface-variant);
 }
 
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.device-auth-error {
+  margin-top: 12px;
+}
+
+.device-failure-card {
+  margin: 8px 0 12px;
+  padding: 16px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 12px;
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.device-failure-card p {
+  margin: 0;
+}
+
+.device-failure-student {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.device-troubleshooting {
+  max-height: min(52vh, 430px);
+  overflow-y: auto;
+  padding: 16px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 12px;
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+}
+
+.device-troubleshooting h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.device-troubleshooting h3:not(:first-child) {
+  margin-top: 18px;
+}
+
+.device-troubleshooting p {
+  margin: 0 0 9px;
+}
+
+.device-troubleshooting ol {
+  margin: 0;
+  padding-left: 22px;
+}
+
+.device-troubleshooting code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--md-sys-color-surface-container-highest);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.device-troubleshooting md-icon {
+  font-size: 20px;
+  margin: 0 2px;
+  vertical-align: -5px;
+  color: var(--md-sys-color-primary);
+}
+
 /* Sidebar pointer-origin ripple */
 .side-item,
 .side-sub-item {

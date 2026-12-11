@@ -430,16 +430,7 @@ async function renderDeviceLogin() {
   try {
     data = await api.devicePreview(params);
   } catch (err) {
-    panel.replaceChildren(
-      brand,
-      h('p', { class: 'muted', text: '设备验证未通过，请使用密码登录或联系管理员。' }),
-      h('p', { class: 'error-text', text: err.message || '设备登录失败' }),
-      h(
-        'div',
-        { class: 'actions', style: { marginTop: '12px' } },
-        h('md-filled-button', { '@click': goToPasswordLogin }, iconEl({ slot: 'icon', text: 'login' }), '使用密码登录')
-      )
-    );
+    renderDeviceFailure(panel, brand, err, params);
     return;
   }
 
@@ -506,6 +497,137 @@ async function renderDeviceLogin() {
     ...(passwordField ? [passwordField] : []),
     errorText,
     h('div', { class: 'actions', style: { marginTop: '16px' } }, loginBtn)
+  );
+}
+
+/** Device-login failure state, mirroring the troubleshooting guide in panpan-students. */
+function renderDeviceFailure(panel, brand, err, params) {
+  if (err?.data?.code === 'device_login_disabled') {
+    panel.replaceChildren(
+      brand,
+      h('p', {
+        class: 'error-text device-auth-error',
+        text: err.message || '设备认证已关闭，请联系管理员'
+      })
+    );
+    return;
+  }
+
+  const student = err?.data?.student || null;
+  const studentNo = student?.studentNo || params.studentid;
+  const classNames = Array.isArray(student?.classes) ? student.classes.filter(Boolean) : [];
+
+  const infoCard = h(
+    'div',
+    { class: 'device-failure-card' },
+    h('p', { text: '当前设备暂时无法完成认证，你可根据以下故障排除指南确定问题' }),
+    student
+      ? h(
+          'div',
+          { class: 'device-failure-student' },
+          h(
+            'div',
+            { class: 'device-identity-row' },
+            h('span', { text: '学号' }),
+            h('strong', { text: studentNo || '—' })
+          ),
+          h(
+            'div',
+            { class: 'device-identity-row' },
+            h('span', { text: '姓名' }),
+            h('strong', { text: student.name || '—' })
+          ),
+          h(
+            'div',
+            { class: 'device-identity-row' },
+            h('span', { text: '班级' }),
+            h('strong', { text: classNames.join('、') || '—' })
+          )
+        )
+      : null
+  );
+
+  const guide = h(
+    'div',
+    { class: 'device-troubleshooting' },
+    h('h3', { text: '查看当前学生信息' }),
+    h(
+      'p',
+      {},
+      '打开悬浮工具栏（默认在左下角）轻触其中的 ',
+      iconEl({ text: 'about_button' }),
+      h('strong', { text: '关于' }),
+      ' 按钮'
+    ),
+    h('p', {}, '轻触 ', iconEl({ text: 'help_rounded' }), h('strong', { text: '遇到问题？' })),
+    h('p', {}, '轻触 ', iconEl({ text: 'perm_device_info_rounded' }), h('strong', { text: '设备信息' })),
+    h('p', { text: '滑动到【用户与设备标识】一栏，查看信息' }),
+    h(
+      'p',
+      {},
+      h('code', { text: '学生姓名' }),
+      ' ',
+      h('code', { text: '所属班级' }),
+      ' ',
+      h('code', { text: '学校名称' }),
+      ' ',
+      h('code', { text: '学号' }),
+      ' ',
+      h('code', { text: '年级信息' }),
+      '：读取到的学生信息'
+    ),
+    h(
+      'p',
+      {},
+      h('code', { text: '设备 SN' }),
+      '：读取到的设备SN码，每台设备是唯一的，依靠此编码获取用户信息'
+    ),
+    h(
+      'p',
+      {},
+      h('code', { text: 'SN 识别来源' }),
+      '：获取SN码的来源，一般为 ',
+      h('code', { text: '系统属性读取' }),
+      '，如果是 ',
+      h('code', { text: '默认回退值' }),
+      '，请检查是否为学校设备'
+    ),
+    h('h3', { text: '如果信息正确' }),
+    h('p', { text: '请稍后重试。' }),
+    h('h3', { text: '如果信息不正确' }),
+    h(
+      'ol',
+      {},
+      h(
+        'li',
+        {},
+        '请检查 ',
+        h('code', { text: 'SN 识别来源' }),
+        ' 是否为 ',
+        h('code', { text: '系统属性读取' }),
+        '，如果不是，请检查是否为学校设备'
+      ),
+      h('li', { text: '如果你仍然无法确定原因，请联系技术支持老师' })
+    )
+  );
+
+  panel.replaceChildren(
+    brand,
+    infoCard,
+    err?.data?.requestId
+      ? h('p', { class: 'muted mono', text: `请求 ID：${err.data.requestId}` })
+      : null,
+    guide,
+    h(
+      'div',
+      { class: 'actions', style: { marginTop: '16px' } },
+      h(
+        'md-filled-button',
+        { '@click': goToPasswordLogin },
+        iconEl({ slot: 'icon', text: 'login' }),
+        '使用密码登录'
+      )
+    )
   );
 }
 

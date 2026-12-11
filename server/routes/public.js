@@ -100,11 +100,17 @@ router.post('/setup', (req, res) => {
 
 function resolveDeviceUser(db, { username, deviceSn, deviceMac, password = '', bind = false }) {
   if (db.settings.allowDeviceLogin === false) {
-    return { error: { status: 403, message: '当前未开放设备登录' } };
+    return {
+      error: {
+        status: 403,
+        code: 'device_login_disabled',
+        message: '设备认证已关闭，请联系管理员'
+      }
+    };
   }
   const sn = normalizeSn(deviceSn);
   if (!sn || isBlankDeviceCode(sn)) {
-    return { error: { status: 401, message: '设备 SN 无效' } };
+    return { error: { status: 401, code: 'device_mismatch', message: '设备 SN 无效' } };
   }
   const mac = normalizeMac(deviceMac);
   const validMac = mac && !isBlankDeviceCode(mac) ? mac : '';
@@ -114,7 +120,7 @@ function resolveDeviceUser(db, { username, deviceSn, deviceMac, password = '', b
     if (!bind || !needsPassword(user)) return null;
     if (!verifyPassword(password, user.passwordHash)) {
       return {
-        error: { status: 401, message: '该用户组需要验证登录密码' },
+        error: { status: 401, code: 'invalid_credentials', message: '该用户组需要验证登录密码' },
         user,
         requiresPassword: true
       };
@@ -137,14 +143,19 @@ function resolveDeviceUser(db, { username, deviceSn, deviceMac, password = '', b
       return { user: bySn, autoBound: false, requiresPassword: needsPassword(bySn) };
     }
     if (!username) {
-      return { error: { status: 404, message: '未找到对应用户，请输入学号' } };
+      return {
+        error: { status: 404, code: 'student_not_found', message: '未找到对应用户，请输入学号' }
+      };
     }
     const byNo = db.users.find((u) => u.username === username);
     if (!byNo) {
-      return { error: { status: 404, message: '未找到对应用户' } };
+      return { error: { status: 404, code: 'student_not_found', message: '未找到对应用户' } };
     }
     if (!isBlankDeviceCode(byNo.deviceSn)) {
-      return { error: { status: 401, message: '该用户已绑定其他设备' } };
+      return {
+        error: { status: 401, code: 'device_mismatch', message: '该用户已绑定其他设备' },
+        user: byNo
+      };
     }
     const pwError = checkPassword(byNo);
     if (pwError) return pwError;
@@ -157,15 +168,18 @@ function resolveDeviceUser(db, { username, deviceSn, deviceMac, password = '', b
   }
 
   if (!username) {
-    return { error: { status: 401, message: '请输入学号' } };
+    return { error: { status: 401, code: 'student_not_found', message: '请输入学号' } };
   }
   const user = db.users.find((u) => u.username === username);
   if (!user) {
-    return { error: { status: 404, message: '未找到对应用户' } };
+    return { error: { status: 404, code: 'student_not_found', message: '未找到对应用户' } };
   }
   const boundSn = normalizeSn(user.deviceSn);
   if (isBlankDeviceCode(boundSn) || boundSn !== sn) {
-    return { error: { status: 401, message: '设备信息与登记不一致' } };
+    return {
+      error: { status: 401, code: 'device_mismatch', message: '设备信息与登记不一致' },
+      user
+    };
   }
   const pwError = checkPassword(user);
   if (pwError) return pwError;
@@ -224,16 +238,31 @@ router.get('/auth/device/preview', (req, res) => {
     res.status(409).json({ error: '系统尚未初始化' });
     return;
   }
+  const requestId = newId('req');
   const username = String(req.query.studentid || req.query.studentNo || '').trim();
   const deviceSn = String(req.query.sn || '').trim();
   const deviceMac = String(req.query.mac || '').trim();
   const result = resolveDeviceUser(db, { username, deviceSn, deviceMac, bind: false });
   if (result.error) {
-    res.status(result.error.status || 401).json({ error: result.error.message });
+    const body = {
+      error: result.error.message,
+      code: result.error.code || 'device_mismatch',
+      requestId
+    };
+    const knownUser = result.user || result.error.user;
+    if (knownUser) {
+      body.student = {
+        studentNo: knownUser.username,
+        name: knownUser.displayName || knownUser.username,
+        classes: accessibleClasses(db, knownUser).map((c) => c.name)
+      };
+    }
+    res.status(result.error.status || 401).json(body);
     return;
   }
   const user = result.user;
   res.json({
+    requestId,
     user: {
       username: user.username,
       name: user.displayName || user.username,
