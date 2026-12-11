@@ -286,6 +286,35 @@ function formDialog({ title, fields, submitText = '保存', onSubmit }) {
     inputs.push({ key: field.key, getValue: () => el.value });
   }
 
+  const errorText = h('p', { class: 'error-text' });
+  content.append(errorText);
+
+  const submit = h(
+    'md-filled-button',
+    {
+      '@click': async () => {
+        errorText.textContent = '';
+        const values = {};
+        inputs.forEach((i) => {
+          values[i.key] = i.getValue();
+        });
+        submit.disabled = true;
+        try {
+          // Keep the dialog open when the caller rejects the save so the
+          // user does not lose the content they just edited.
+          const result = await onSubmit(values);
+          if (result === false) return;
+          dlg.close('ok');
+        } catch (err) {
+          errorText.textContent = err?.message || '保存失败';
+        } finally {
+          submit.disabled = false;
+        }
+      }
+    },
+    submitText
+  );
+
   const dlg = h(
     'md-dialog',
     {},
@@ -295,20 +324,11 @@ function formDialog({ title, fields, submitText = '保存', onSubmit }) {
       'div',
       { slot: 'actions' },
       h('md-text-button', { '@click': () => dlg.close('cancel') }, '取消'),
-      h('md-filled-button', { '@click': () => dlg.close('ok') }, submitText)
+      submit
     )
   );
   document.body.append(dlg);
-  dlg.addEventListener('closed', () => {
-    if (dlg.returnValue === 'ok') {
-      const values = {};
-      inputs.forEach((i) => {
-        values[i.key] = i.getValue();
-      });
-      onSubmit(values);
-    }
-    dlg.remove();
-  });
+  dlg.addEventListener('closed', () => dlg.remove());
   dlg.show();
 }
 
@@ -1274,16 +1294,21 @@ function openMemoItemDialog(existing) {
       const content = String(values.content || '').trim();
       if (!subject && !content) {
         toast('科目和内容不能同时为空', true);
-        return;
+        return false;
       }
       try {
         if (existing) await api.updateMemoItem(cls.id, existing.id, { subject, content });
         else await api.addMemoItem(cls.id, { subject, content });
-        toast(existing ? '已保存' : '科目已添加');
-        refreshContent();
       } catch (err) {
-        handleError(err);
+        if (err && err.status === 401) {
+          handleError(err);
+          return false;
+        }
+        throw new Error(err?.message || (existing ? '保存失败' : '添加失败'));
       }
+      toast(existing ? '已保存' : '科目已添加');
+      refreshContent();
+      return true;
     }
   });
 }
@@ -1298,13 +1323,19 @@ function openMemoNoteDialog() {
     ],
     submitText: '保存',
     onSubmit: async (values) => {
+      let res;
       try {
-        const res = await api.saveMemoNote(cls.id, String(values.note || '').trim());
-        toast(res && res.memo ? '备注已保存' : '备注已清空');
-        refreshContent();
+        res = await api.saveMemoNote(cls.id, String(values.note || '').trim());
       } catch (err) {
-        handleError(err);
+        if (err && err.status === 401) {
+          handleError(err);
+          return false;
+        }
+        throw new Error(err?.message || '保存失败');
       }
+      toast(res && res.memo ? '备注已保存' : '备注已清空');
+      refreshContent();
+      return true;
     }
   });
 }
