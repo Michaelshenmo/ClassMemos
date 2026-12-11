@@ -1400,7 +1400,9 @@ a {
   display: flex;
   flex-direction: column;
   padding: 16px 12px;
-  background: var(--md-sys-color-surface-container-low);
+  background: color-mix(in srgb, var(--md-sys-color-surface-container-low) 82%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
   border-right: 1px solid var(--md-sys-color-outline-variant);
   transition: width 0.24s cubic-bezier(0.2, 0, 0, 1),
     flex-basis 0.24s cubic-bezier(0.2, 0, 0, 1), padding 0.24s cubic-bezier(0.2, 0, 0, 1);
