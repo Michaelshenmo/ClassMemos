@@ -1989,6 +1989,13 @@ a {
   }
 }
 
+@media (min-width: 901px) {
+  /* The flyout shadow extends beyond the submenu animation wrapper. */
+  .sidebar.collapsed .side-sub {
+    overflow: visible;
+  }
+}
+
 /* Request failure state */
 .request-error {
   display: flex;
