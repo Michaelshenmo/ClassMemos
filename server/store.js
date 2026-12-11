@@ -140,15 +140,8 @@ export function loadDb() {
 
   configuredOffset = normalizeOffset(db.settings.timezoneOffset);
 
-  // Rename the old default title to the OpenMemo brand.
-  let renamed = false;
-  if (db.settings.siteName === '班级备忘录') {
-    db.settings.siteName = 'OpenMemo';
-    renamed = true;
-  }
-
   const migrated = migrateLegacyRoles(db);
-  if (migrated || renamed) saveDb(db);
+  if (migrated) saveDb(db);
   if (archiveIfNeeded(db)) saveDb(db);
   return db;
 }
