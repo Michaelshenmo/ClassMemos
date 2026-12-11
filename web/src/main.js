@@ -4171,10 +4171,13 @@ function renderSettings(main) {
       h('md-select-option', { value: option.value }, h('div', { slot: 'headline', text: option.label }))
     )
   );
-  blurType.value = ['solid', 'mica', 'acrylic'].includes(settings.blurType)
+  const initialBlurType = ['solid', 'mica', 'acrylic'].includes(settings.blurType)
     ? settings.blurType
     : 'solid';
-  let previousBlurType = blurType.value;
+  blurType.value = initialBlurType;
+  // Read from settings rather than the not-yet-connected select: `.value` is
+  // still empty until the element has booted and selected its option.
+  let previousBlurType = initialBlurType;
   blurType.addEventListener('change', async () => {
     const next = blurType.value;
     if (next === 'acrylic' && previousBlurType !== 'acrylic') {
