@@ -1,7 +1,7 @@
 {
   "name": "openmemo",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "OpenMemo · 班级每日备忘录系统 · Material 3 · 多班分离与完整权限管理",
   "scripts": {
