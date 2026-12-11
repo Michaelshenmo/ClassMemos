@@ -4405,32 +4405,42 @@ function releaseRipple(ripple) {
   if (!ripple || ripple.dataset.leaving === '1') return;
   ripple.dataset.leaving = '1';
 
-  let leaving = false;
   const startLeave = () => {
-    if (leaving) return;
-    leaving = true;
+    // Both a quick tap and a long press use this same exit animation, so the
+    // fade always starts from the fully expanded ripple.
     ripple.classList.remove('ripple-visible');
     ripple.classList.add('ripple-leaving');
     ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
     // Fallback for WebViews that do not fire animationend reliably.
-    setTimeout(() => ripple.remove(), 650);
+    setTimeout(() => ripple.remove(), 800);
   };
 
-  // A quick tap must still play the full expand animation before fading out.
+  // A quick tap must still play the full expand animation before fading out,
+  // exactly like releasing a long press.
   const animation = typeof ripple.getAnimations === 'function' ? ripple.getAnimations()[0] : null;
-  if (animation && animation.playState !== 'finished') {
-    animation.finished.then(startLeave, startLeave);
-    return;
-  }
-  if (animation) {
+  if (animation?.playState === 'finished') {
     startLeave();
     return;
   }
 
+  let entered = false;
+  let fallback = null;
+  const finishEnter = () => {
+    if (entered) return;
+    entered = true;
+    ripple.removeEventListener('animationend', onEnterEnd);
+    if (fallback) clearTimeout(fallback);
+    startLeave();
+  };
+  const onEnterEnd = (event) => {
+    if (event.animationName === 'ripple-enter') finishEnter();
+  };
+  ripple.addEventListener('animationend', onEnterEnd);
+
   const style = getComputedStyle(ripple);
   const duration = (Number.parseFloat(style.animationDuration) || 0.55) * 1000;
   const elapsed = performance.now() - Number(ripple.dataset.startedAt || 0);
-  setTimeout(startLeave, Math.max(0, duration - elapsed));
+  fallback = setTimeout(finishEnter, Math.max(0, duration - elapsed) + 60);
 }
 
 document.addEventListener('pointerdown', (event) => {
