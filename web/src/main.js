@@ -31,7 +31,7 @@ const state = {
   classes: [],
   currentClassId: localStorage.getItem('std_class') || null,
   view: 'today',
-  settings: { siteName: '班级备忘录', subtitle: '每日作业与班级公告' },
+  settings: { siteName: 'OpenMemo', subtitle: '每日作业与班级公告' },
   today: null,
   editingToday: false,
   history: { items: [], page: 1, pageSize: 20, total: 0, from: '', to: '', expanded: new Set(), editingId: null },
@@ -384,8 +384,8 @@ function renderLogin() {
       h(
         'div',
         { class: 'brand-text' },
-        h('h1', { text: state.settings.siteName || '班级备忘录' }),
-        h('p', { class: 'brand-subtitle', text: '请登录以查看班级备忘录' })
+        h('h1', { text: state.settings.siteName || 'OpenMemo' }),
+        h('p', { class: 'brand-subtitle', text: '请登录以查看今日备忘录' })
       )
     ),
     form
@@ -428,7 +428,7 @@ async function renderDeviceLogin() {
     h(
       'div',
       { class: 'brand-text' },
-      h('h1', { text: state.settings.siteName || '班级备忘录' }),
+      h('h1', { text: state.settings.siteName || 'OpenMemo' }),
       h('p', { class: 'brand-subtitle', text: '设备登录' })
     )
   );
@@ -848,7 +848,7 @@ function pageTitle() {
       return child ? child.label : entry.label;
     }
   }
-  return state.settings.siteName || '班级备忘录';
+  return state.settings.siteName || 'OpenMemo';
 }
 
 function updateTopBarTitle() {
@@ -999,7 +999,7 @@ function refreshSidebarNav() {
     }
   }
   const brandTitle = document.querySelector('.sidebar .brand-title');
-  if (brandTitle) brandTitle.textContent = state.settings.siteName || '班级备忘录';
+  if (brandTitle) brandTitle.textContent = state.settings.siteName || 'OpenMemo';
   const brandSub = document.querySelector('.sidebar .brand-subtitle');
   if (brandSub) brandSub.textContent = state.settings.subtitle || '';
 }
@@ -1093,7 +1093,7 @@ function sidebar() {
         h(
           'div',
           { class: 'brand-text' },
-          h('h1', { class: 'brand-title', text: state.settings.siteName || '班级备忘录' }),
+          h('h1', { class: 'brand-title', text: state.settings.siteName || 'OpenMemo' }),
           h('p', { class: 'brand-subtitle', text: state.settings.subtitle || '' })
         )
       ),
@@ -4341,7 +4341,7 @@ async function boot() {
       return;
     }
     state.settings = { ...state.settings, ...status.settings };
-    document.title = state.settings.siteName || '班级备忘录';
+    document.title = state.settings.siteName || 'OpenMemo';
 
     const me = await api.me();
     if (!me.authenticated) {

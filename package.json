@@ -1,9 +1,9 @@
 {
-  "name": "school-task-display",
+  "name": "openmemo",
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "班级每日备忘录系统 · Material 3 · 多班分离与完整权限管理",
+  "description": "OpenMemo · 班级每日备忘录系统 · Material 3 · 多班分离与完整权限管理",
   "scripts": {
     "dev": "concurrently -k -n server,web -c green,cyan \"npm:dev:server\" \"npm:dev:web\"",
     "dev:server": "node --env-file-if-exists=.env --watch server/index.js",

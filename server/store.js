@@ -54,7 +54,7 @@ function defaultDb() {
     setupComplete: false,
     superAdminId: null,
     settings: {
-      siteName: '班级备忘录',
+      siteName: 'OpenMemo',
       subtitle: '每日作业与班级公告',
       timezoneOffset: 480,
       defaultGroupId: null,
@@ -140,8 +140,15 @@ export function loadDb() {
 
   configuredOffset = normalizeOffset(db.settings.timezoneOffset);
 
+  // Rename the old default title to the OpenMemo brand.
+  let renamed = false;
+  if (db.settings.siteName === '班级备忘录') {
+    db.settings.siteName = 'OpenMemo';
+    renamed = true;
+  }
+
   const migrated = migrateLegacyRoles(db);
-  if (migrated) saveDb(db);
+  if (migrated || renamed) saveDb(db);
   if (archiveIfNeeded(db)) saveDb(db);
   return db;
 }
