@@ -42,11 +42,6 @@ const subtitle = h('md-outlined-text-field', {
   label: '网站副标题',
   value: '每日作业与班级公告'
 });
-const footer = h('md-outlined-text-field', {
-  class: 'field',
-  label: '页脚文字',
-  value: 'Powered by Msyark Studio'
-});
 const className = h('md-outlined-text-field', {
   class: 'field',
   label: '首个班级名称（可选）',
@@ -95,7 +90,6 @@ const form = h(
           password: password.value,
           siteName: siteName.value,
           subtitle: subtitle.value,
-          footer: footer.value,
           className: className.value.trim(),
           classGrade: classGrade.value.trim()
         });
@@ -113,7 +107,6 @@ const form = h(
   h('md-divider', { style: { margin: '6px 0 20px' } }),
   siteName,
   subtitle,
-  footer,
   h('md-divider', { style: { margin: '6px 0 20px' } }),
   h('div', { class: 'form-grid' }, className, classGrade),
   errorText,

@@ -56,7 +56,6 @@ function defaultDb() {
     settings: {
       siteName: '班级备忘录',
       subtitle: '每日作业与班级公告',
-      footer: 'Powered by Msyark Studio',
       timezoneOffset: 480,
       defaultGroupId: null,
       allowPasswordLogin: true,
@@ -337,7 +336,6 @@ export function publicSettings(settings) {
   return {
     siteName: settings.siteName,
     subtitle: settings.subtitle,
-    footer: settings.footer,
     timezoneOffset: normalizeOffset(settings.timezoneOffset),
     allowPasswordLogin: settings.allowPasswordLogin !== false,
     allowDeviceLogin: settings.allowDeviceLogin !== false,

@@ -186,7 +186,6 @@ router.put('/admin/settings', requireAuth, (req, res) => {
     ...db.settings,
     siteName: String(body.siteName ?? db.settings.siteName).trim() || db.settings.siteName,
     subtitle: String(body.subtitle ?? db.settings.subtitle).trim(),
-    footer: String(body.footer ?? db.settings.footer).trim(),
     timezoneOffset: nextTimezone
   };
   db.lastArchiveDate = dateKeyAt(nextTimezone);

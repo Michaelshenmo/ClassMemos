@@ -31,7 +31,7 @@ const state = {
   classes: [],
   currentClassId: localStorage.getItem('std_class') || null,
   view: 'today',
-  settings: { siteName: '班级备忘录', subtitle: '每日作业与班级公告', footer: '' },
+  settings: { siteName: '班级备忘录', subtitle: '每日作业与班级公告' },
   today: null,
   editingToday: false,
   history: { items: [], page: 1, pageSize: 20, total: 0, from: '', to: '', expanded: new Set(), editingId: null },
@@ -1122,7 +1122,24 @@ function updateUnreadDot() {
 }
 
 function footerEl() {
-  return h('footer', { class: 'site-footer' }, state.settings.footer || '');
+  return h(
+    'footer',
+    { class: 'site-footer' },
+    'Powered by ',
+    h('a', {
+      href: 'https://github.com/Michaelshenmo/OpenMemo',
+      target: '_blank',
+      rel: 'noopener noreferrer',
+      text: 'OpenMemo'
+    }),
+    ', ',
+    h('a', {
+      href: 'https://github.com/Msyark-Studio',
+      target: '_blank',
+      rel: 'noopener noreferrer',
+      text: 'Msyark Studio'
+    })
+  );
 }
 
 /* ------------------------------- Memo helpers ------------------------------- */
@@ -4128,7 +4145,6 @@ function renderSettings(main) {
   const settings = state.manage.overview?.settings || state.settings;
   const siteName = h('md-outlined-text-field', { class: 'field', label: '网站名称', value: settings.siteName || '' });
   const subtitle = h('md-outlined-text-field', { class: 'field', label: '副标题', value: settings.subtitle || '' });
-  const footer = h('md-outlined-text-field', { class: 'field', label: '页脚文字', value: settings.footer || '' });
 
   const timezone = h('md-outlined-select', {
     class: 'field',
@@ -4149,7 +4165,6 @@ function renderSettings(main) {
           const data = await api.saveSettings({
             siteName: siteName.value,
             subtitle: subtitle.value,
-            footer: footer.value,
             timezoneOffset: Number(timezone.value)
           });
           state.settings = { ...state.settings, ...data.settings };
@@ -4171,7 +4186,6 @@ function renderSettings(main) {
       { class: 'card' },
       h('div', { class: 'card-head' }, iconEl({ text: 'settings' }), h('h3', { text: '系统设置' })),
       h('div', { class: 'form-grid' }, siteName, subtitle),
-      h('div', { style: { marginTop: '14px' } }, footer),
       h('div', { style: { marginTop: '14px' } }, timezone),
       h('div', { class: 'actions', style: { marginTop: '16px' } }, save)
     )

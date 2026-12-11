@@ -85,8 +85,7 @@ router.post('/setup', (req, res) => {
   db.settings = {
     ...db.settings,
     siteName: String(body.siteName || '').trim() || db.settings.siteName,
-    subtitle: String(body.subtitle || '').trim() || db.settings.subtitle,
-    footer: String(body.footer || '').trim() || db.settings.footer
+    subtitle: String(body.subtitle || '').trim() || db.settings.subtitle
   };
   db.lastArchiveDate = dateKey();
   db.setupComplete = true;
