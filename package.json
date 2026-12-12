@@ -17,7 +17,7 @@
     "@material/web": "^2.4.0",
     "dompurify": "^3.4.15",
     "exceljs": "^4.4.0",
-    "express": "^4.21.2",
+    "express": "^5.3.0",
     "marked": "^18.0.13"
   },
   "devDependencies": {
