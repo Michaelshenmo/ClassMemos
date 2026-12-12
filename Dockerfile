@@ -3,7 +3,7 @@
 # Build and dependency installation run on the native builder platform. This
 # avoids running npm under QEMU during multi-architecture builds, which can
 # crash with illegal-instruction errors on some arm64 builders.
-FROM --platform=$BUILDPLATFORM node:22-alpine AS build
+FROM --platform=$BUILDPLATFORM node:25-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -11,12 +11,12 @@ COPY vite.config.js ./
 COPY web ./web
 RUN npm run build
 
-FROM --platform=$BUILDPLATFORM node:22-alpine AS deps
+FROM --platform=$BUILDPLATFORM node:25-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-FROM node:22-alpine AS runtime
+FROM node:25-alpine AS runtime
 ENV NODE_ENV=production \
     PORT=3000
 WORKDIR /app
