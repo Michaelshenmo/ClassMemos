@@ -13,9 +13,6 @@ updates:
     commit-message:
       prefix: "chore(deps)"
       include: scope
-    labels:
-      - dependencies
-      - npm
     groups:
       production-dependencies:
         dependency-type: production
@@ -38,9 +35,6 @@ updates:
       timezone: Asia/Shanghai
     commit-message:
       prefix: "chore(ci)"
-    labels:
-      - dependencies
-      - github-actions
 
   - package-ecosystem: docker
     directory: "/"
@@ -52,6 +46,3 @@ updates:
       timezone: Asia/Shanghai
     commit-message:
       prefix: "chore(docker)"
-    labels:
-      - dependencies
-      - docker
