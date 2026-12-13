@@ -44,7 +44,10 @@ HTMLDialogElement.prototype.showModal = function showModalAsNonModal() {
   if (host?.localName === 'md-dialog') host.noFocusTrap = true;
 };
 
-/* Clicking outside a dialog closes it, except when using the sidebar. */
+/*
+ * Clicking outside a dialog closes it. Dialogs are non-modal, so the click
+ * still reaches the target (including the sidebar) and its action runs.
+ */
 document.addEventListener(
   'pointerdown',
   (event) => {
@@ -52,7 +55,6 @@ document.addEventListener(
     if (!dialogs.length) return;
     const top = dialogs[dialogs.length - 1];
     if (event.composedPath().includes(top)) return;
-    if (event.target instanceof Element && event.target.closest('.sidebar')) return;
     top.close('cancel');
   },
   true
