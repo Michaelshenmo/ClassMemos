@@ -1,4 +1,4 @@
-name: Build Test OpenMemo
+name: Build Test ClassMemos
 
 on:
   push:
@@ -52,14 +52,14 @@ jobs:
           set -euo pipefail
           node scripts/set-build-version.mjs "${{ steps.version.outputs.test_version }}"
           rm -rf test-build
-          mkdir -p test-build/openmemo
-          cp -r dist server package.json package-lock.json README.md LICENSE test-build/openmemo/
+          mkdir -p test-build/classmemos
+          cp -r dist server package.json package-lock.json README.md LICENSE test-build/classmemos/
           cd test-build
-          tar -czf "openmemo-${{ steps.version.outputs.test_version }}.tar.gz" openmemo
-          zip -qr "openmemo-${{ steps.version.outputs.test_version }}.zip" openmemo
+          tar -czf "classmemos-${{ steps.version.outputs.test_version }}.tar.gz" classmemos
+          zip -qr "classmemos-${{ steps.version.outputs.test_version }}.zip" classmemos
           sha256sum \
-            "openmemo-${{ steps.version.outputs.test_version }}.tar.gz" \
-            "openmemo-${{ steps.version.outputs.test_version }}.zip" > SHA256SUMS.txt
+            "classmemos-${{ steps.version.outputs.test_version }}.tar.gz" \
+            "classmemos-${{ steps.version.outputs.test_version }}.zip" > SHA256SUMS.txt
 
       - name: Write job summary
         shell: bash
@@ -73,7 +73,7 @@ jobs:
       - name: Upload test build
         uses: actions/upload-artifact@v4
         with:
-          name: openmemo-test-${{ steps.version.outputs.short_sha }}
+          name: classmemos-test-${{ steps.version.outputs.short_sha }}
           path: |
             test-build/*.tar.gz
             test-build/*.zip

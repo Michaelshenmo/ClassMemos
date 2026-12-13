@@ -1,6 +1,6 @@
 [changelog]
 body = """
-## OpenMemo 更新日志
+## ClassMemos 更新日志
 > [!NOTE]
 > 当前版本：`{% if version %}{{ version | trim_start_matches(pat="v") }}{%- endif -%}`
 
@@ -30,7 +30,7 @@ body = """
   {% endif %}
 
 ### 🐳 Docker 镜像
-`ghcr.io/{{ remote.github.owner | lower }}/{{ remote.github.repo | lower }}:{{ version | trim_start_matches(pat="v") }}`
+`ghcr.io/{{ remote.github.owner | lower }}/classmemos:{{ version | trim_start_matches(pat="v") }}`
 {% endif %}
 """
 trim = true

@@ -1,6 +1,6 @@
-# OpenMemo
+# ClassMemos
 
-OpenMemo 是一套面向班级的每日备忘录与值日考勤系统，基于 Material 3 设计，支持多班级、用户组权限、设备登录、公告、值日组与考勤记录。
+ClassMemos 是一套面向班级的每日备忘录与值日考勤系统，基于 Material 3 设计，支持多班级、用户组权限、设备登录、公告、值日组与考勤记录。
 
 它适合部署在班级一体机、校园服务器或个人 NAS 上，无需额外的数据库服务。
 
@@ -84,20 +84,20 @@ OpenMemo 是一套面向班级的每日备忘录与值日考勤系统，基于 M
 ### 使用 Docker（推荐）
 
 ```bash
-docker run -d --name openmemo \
+docker run -d --name classmemos \
   -p 3000:3000 \
-  -v openmemo-data:/app/server/data \
+  -v classmemos-data:/app/server/data \
   --restart unless-stopped \
-  ghcr.io/michaelshenmo/openmemo:latest
+  ghcr.io/michaelshenmo/classmemos:latest
 ```
 
-也可以使用指定版本：
+也可以固定到具体 Release 版本：
 
 ```bash
-docker run -d --name openmemo \
+docker run -d --name classmemos \
   -p 3000:3000 \
-  -v openmemo-data:/app/server/data \
-  ghcr.io/michaelshenmo/openmemo:1.0.2
+  -v classmemos-data:/app/server/data \
+  ghcr.io/michaelshenmo/classmemos:<version>
 ```
 
 启动后访问：
@@ -130,7 +130,7 @@ npm run dev
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `PORT` | `3000` | 服务监听端口 |
-| `OPENMEMO_DATA_DIR` | `server/data` | 数据目录，包含数据库与会话密钥 |
+| `CLASSMEMOS_DATA_DIR` | `server/data` | 数据目录，包含数据库与会话密钥 |
 
 ## 使用指南
 
@@ -263,10 +263,10 @@ npm run dev
 
 ## 相关链接
 
-- GitHub：<https://github.com/Michaelshenmo/OpenMemo>
-- Releases：<https://github.com/Michaelshenmo/OpenMemo/releases>
-- Issues：<https://github.com/Michaelshenmo/OpenMemo/issues>
-- Docker 镜像：`ghcr.io/michaelshenmo/openmemo`
+- GitHub：<https://github.com/Michaelshenmo/ClassMemos>
+- Releases：<https://github.com/Michaelshenmo/ClassMemos/releases>
+- Issues：<https://github.com/Michaelshenmo/ClassMemos/issues>
+- Docker 镜像：`ghcr.io/michaelshenmo/classmemos`
 
 ## 许可证
 

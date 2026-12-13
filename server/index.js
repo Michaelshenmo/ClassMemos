@@ -58,6 +58,6 @@ setInterval(() => {
 }, 60 * 1000);
 
 app.listen(PORT, () => {
-  console.log(`[openmemo] server listening on http://localhost:${PORT}`);
+  console.log(`[classmemos] server listening on http://localhost:${PORT}`);
   loadDb();
 });

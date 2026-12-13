@@ -37,7 +37,7 @@ const state = {
   classes: [],
   currentClassId: localStorage.getItem('std_class') || null,
   view: 'today',
-  settings: { siteName: 'OpenMemo', subtitle: '每日作业与班级公告', blurType: 'solid' },
+  settings: { siteName: 'ClassMemos', subtitle: '每日作业与班级公告', blurType: 'solid' },
   today: null,
   editingToday: false,
   history: { items: [], page: 1, pageSize: 20, total: 0, from: '', to: '', expanded: new Set(), editingId: null },
@@ -390,7 +390,7 @@ function renderLogin() {
       h(
         'div',
         { class: 'brand-text' },
-        h('h1', { text: state.settings.siteName || 'OpenMemo' }),
+        h('h1', { text: state.settings.siteName || 'ClassMemos' }),
         h('p', { class: 'brand-subtitle', text: '请登录以查看今日备忘录' })
       )
     ),
@@ -430,7 +430,7 @@ async function renderDeviceLogin() {
     h(
       'div',
       { class: 'brand-text' },
-      h('h1', { text: state.settings.siteName || 'OpenMemo' }),
+      h('h1', { text: state.settings.siteName || 'ClassMemos' }),
       h('p', { class: 'brand-subtitle', text: '设备登录' })
     )
   );
@@ -844,7 +844,7 @@ function pageTitle() {
       return child ? child.label : entry.label;
     }
   }
-  return state.settings.siteName || 'OpenMemo';
+  return state.settings.siteName || 'ClassMemos';
 }
 
 function updateTopBarTitle() {
@@ -995,7 +995,7 @@ function refreshSidebarNav() {
     }
   }
   const brandTitle = document.querySelector('.sidebar .brand-title');
-  if (brandTitle) brandTitle.textContent = state.settings.siteName || 'OpenMemo';
+  if (brandTitle) brandTitle.textContent = state.settings.siteName || 'ClassMemos';
   const brandSub = document.querySelector('.sidebar .brand-subtitle');
   if (brandSub) brandSub.textContent = state.settings.subtitle || '';
 }
@@ -1089,7 +1089,7 @@ function sidebar() {
         h(
           'div',
           { class: 'brand-text' },
-          h('h1', { class: 'brand-title', text: state.settings.siteName || 'OpenMemo' }),
+          h('h1', { class: 'brand-title', text: state.settings.siteName || 'ClassMemos' }),
           h('p', { class: 'brand-subtitle', text: state.settings.subtitle || '' })
         )
       ),
@@ -1123,10 +1123,10 @@ function footerEl() {
     { class: 'site-footer' },
     'Powered by ',
     h('a', {
-      href: 'https://github.com/Michaelshenmo/OpenMemo',
+      href: 'https://github.com/Michaelshenmo/ClassMemos',
       target: '_blank',
       rel: 'noopener noreferrer',
-      text: 'OpenMemo'
+      text: 'ClassMemos'
     }),
     ', ',
     h('a', {
@@ -4389,7 +4389,7 @@ async function boot() {
     }
     state.settings = { ...state.settings, ...status.settings };
     applyBlurType(state.settings.blurType);
-    document.title = state.settings.siteName || 'OpenMemo';
+    document.title = state.settings.siteName || 'ClassMemos';
 
     const me = await api.me();
     if (!me.authenticated) {

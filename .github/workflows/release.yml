@@ -56,17 +56,17 @@ jobs:
         run: |
           set -euo pipefail
           rm -rf release
-          mkdir -p release/openmemo
-          cp -r dist server package.json package-lock.json README.md LICENSE release/openmemo/
+          mkdir -p release/classmemos
+          cp -r dist server package.json package-lock.json README.md LICENSE release/classmemos/
           cd release
-          tar -czf "openmemo-${VERSION}.tar.gz" openmemo
-          zip -qr "openmemo-${VERSION}.zip" openmemo
-          sha256sum "openmemo-${VERSION}.tar.gz" "openmemo-${VERSION}.zip" > SHA256SUMS.txt
+          tar -czf "classmemos-${VERSION}.tar.gz" classmemos
+          zip -qr "classmemos-${VERSION}.zip" classmemos
+          sha256sum "classmemos-${VERSION}.tar.gz" "classmemos-${VERSION}.zip" > SHA256SUMS.txt
 
       - name: Upload release artifact
         uses: actions/upload-artifact@v4
         with:
-          name: openmemo-release-assets
+          name: classmemos-release-assets
           path: |
             release/*.tar.gz
             release/*.zip
@@ -74,7 +74,7 @@ jobs:
 
       - name: Prepare image name
         shell: bash
-        run: echo "IMAGE_NAME=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+        run: echo "IMAGE_NAME=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/classmemos" >> "$GITHUB_ENV"
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const dataDir = await mkdtemp(path.join(os.tmpdir(), 'openmemo-test-'));
+const dataDir = await mkdtemp(path.join(os.tmpdir(), 'classmemos-test-'));
 const port = 3100 + Math.floor(Math.random() * 800);
 const baseUrl = `http://127.0.0.1:${port}`;
 let child = null;
@@ -46,7 +46,7 @@ try {
     env: {
       ...process.env,
       PORT: String(port),
-      OPENMEMO_DATA_DIR: dataDir
+      CLASSMEMOS_DATA_DIR: dataDir
     },
     stdio: ['ignore', 'pipe', 'pipe']
   });

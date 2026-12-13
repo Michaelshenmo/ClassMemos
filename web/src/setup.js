@@ -35,7 +35,7 @@ const confirm = h('md-outlined-text-field', {
 const siteName = h('md-outlined-text-field', {
   class: 'field',
   label: '网站名称',
-  value: 'OpenMemo'
+  value: 'ClassMemos'
 });
 const subtitle = h('md-outlined-text-field', {
   class: 'field',
@@ -123,7 +123,7 @@ const panel = h(
     h(
       'div',
       { class: 'brand-text' },
-      h('h1', { text: '初始化 OpenMemo 系统' }),
+      h('h1', { text: '初始化 ClassMemos 系统' }),
       h('p', { class: 'brand-subtitle', text: '首次使用，请创建唯一的主管理员账号' })
     )
   ),
