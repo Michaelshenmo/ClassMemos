@@ -27,6 +27,37 @@ function applyBlurType(type) {
   document.documentElement.dataset.blur = next;
 }
 
+/*
+ * Material dialogs use <dialog>.showModal(), which makes the rest of the page
+ * inert. Open them as non-modal dialogs instead so the sidebar stays usable,
+ * while still keeping the dialog centered above the content and below the
+ * sidebar. Outside clicks are handled below.
+ */
+const nativeDialogShow = HTMLDialogElement.prototype.show;
+HTMLDialogElement.prototype.showModal = function showModalAsNonModal() {
+  nativeDialogShow.call(this);
+  this.style.position = 'fixed';
+  this.style.inset = '0';
+  this.style.margin = 'auto';
+  this.style.zIndex = '35';
+  const host = this.getRootNode()?.host;
+  if (host?.localName === 'md-dialog') host.noFocusTrap = true;
+};
+
+/* Clicking outside a dialog closes it, except when using the sidebar. */
+document.addEventListener(
+  'pointerdown',
+  (event) => {
+    const dialogs = [...document.querySelectorAll('md-dialog[open]')];
+    if (!dialogs.length) return;
+    const top = dialogs[dialogs.length - 1];
+    if (event.composedPath().includes(top)) return;
+    if (event.target instanceof Element && event.target.closest('.sidebar')) return;
+    top.close('cancel');
+  },
+  true
+);
+
 const app = document.getElementById('app');
 
 const state = {
