@@ -885,7 +885,46 @@ function updateTopBarTitle() {
   if (el) el.textContent = pageTitle();
 }
 
+const MOBILE_NAV_QUERY = '(max-width: 900px)';
+let mobileFlyout = null;
+let mobileFlyoutKey = null;
+
+function isMobileNav() {
+  return window.matchMedia(MOBILE_NAV_QUERY).matches;
+}
+
+function closeMobileFlyout() {
+  if (mobileFlyout) {
+    mobileFlyout.remove();
+    mobileFlyout = null;
+    mobileFlyoutKey = null;
+  }
+}
+
+function openMobileFlyout(anchor, entry, children) {
+  closeMobileFlyout();
+  const flyout = h(
+    'div',
+    { class: 'side-mobile-flyout', 'data-group': entry.key },
+    h('div', { class: 'side-sub-inner' }, buildSideSubItems(children))
+  );
+  document.body.append(flyout);
+  const rect = anchor.getBoundingClientRect();
+  const width = flyout.offsetWidth || 200;
+  const height = flyout.offsetHeight || 0;
+  const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+  let top = rect.bottom + 8;
+  if (top + height > window.innerHeight - 8 && rect.top - height - 8 >= 8) {
+    top = rect.top - height - 8;
+  }
+  flyout.style.left = `${left}px`;
+  flyout.style.top = `${top}px`;
+  mobileFlyout = flyout;
+  mobileFlyoutKey = entry.key;
+}
+
 function navigateTo(view, sub) {
+  closeMobileFlyout();
   state.view = view;
   if (view === 'duty' && sub) state.duty.view = sub;
   if (view === 'manage' && sub) state.manage.view = sub;
@@ -924,6 +963,23 @@ function sideItem(entry) {
   return btn;
 }
 
+function buildSideSubItems(children) {
+  return children.map((child) => {
+    const active = state.view === child.key && currentSub(child.key) === child.sub;
+    return h(
+      'button',
+      {
+        class: `side-sub-item${active ? ' active' : ''}`,
+        type: 'button',
+        'data-nav': `${child.key}:${child.sub}`,
+        '@click': () => navigateTo(child.key, child.sub)
+      },
+      iconEl({ text: child.icon }),
+      h('span', { class: 'side-label', text: child.label })
+    );
+  });
+}
+
 function sideGroup(entry, children) {
   const activeGroup = state.view === entry.key;
 
@@ -933,7 +989,13 @@ function sideGroup(entry, children) {
       class: `side-item${activeGroup ? ' active' : ''}`,
       type: 'button',
       'data-group-toggle': entry.key,
-      '@click': () => {
+      '@click': (event) => {
+        if (isMobileNav()) {
+          const wasOpen = mobileFlyoutKey === entry.key;
+          closeMobileFlyout();
+          if (!wasOpen) openMobileFlyout(event.currentTarget, entry, children);
+          return;
+        }
         if (state.view === entry.key) return;
         const first = children[0];
         navigateTo(first.key, first.sub);
@@ -944,23 +1006,7 @@ function sideGroup(entry, children) {
     iconEl({ class: 'side-chevron', text: 'expand_more' })
   );
 
-  const inner = h('div', { class: 'side-sub-inner' });
-  children.forEach((child) => {
-    const active = state.view === child.key && currentSub(child.key) === child.sub;
-    inner.append(
-      h(
-        'button',
-        {
-          class: `side-sub-item${active ? ' active' : ''}`,
-          type: 'button',
-          'data-nav': `${child.key}:${child.sub}`,
-          '@click': () => navigateTo(child.key, child.sub)
-        },
-        iconEl({ text: child.icon }),
-        h('span', { class: 'side-label', text: child.label })
-      )
-    );
-  });
+  const inner = h('div', { class: 'side-sub-inner' }, buildSideSubItems(children));
 
   return h(
     'div',
@@ -4285,6 +4331,7 @@ async function renderViewInto(host) {
 }
 
 async function render() {
+  closeMobileFlyout();
   if (!state.auth) {
     renderLogin();
     return;
@@ -4537,6 +4584,27 @@ for (const type of ['pointerup', 'pointercancel']) {
     true
   );
 }
+
+/* Dismiss the mobile submenu flyout on outside clicks, resize, or scrolling. */
+document.addEventListener(
+  'pointerdown',
+  (event) => {
+    if (!mobileFlyout) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest('.side-mobile-flyout')) return;
+    if (target?.closest('.sidebar .side-group')) return;
+    closeMobileFlyout();
+  },
+  true
+);
+window.addEventListener('resize', closeMobileFlyout);
+window.addEventListener(
+  'scroll',
+  () => {
+    if (mobileFlyout) closeMobileFlyout();
+  },
+  true
+);
 
 startAnnouncementPolling();
 boot();
