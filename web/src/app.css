@@ -2010,6 +2010,14 @@ a {
   }
 }
 
+/* Transparent click blocker used while a dialog is open. */
+.dialog-backdrop-blocker {
+  position: fixed;
+  inset: 0;
+  z-index: 34;
+  background: transparent;
+}
+
 /* Request failure state */
 .request-error {
   display: flex;

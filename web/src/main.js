@@ -41,7 +41,15 @@ HTMLDialogElement.prototype.showModal = function showModalAsNonModal() {
   this.style.margin = 'auto';
   this.style.zIndex = '35';
   const host = this.getRootNode()?.host;
-  if (host?.localName === 'md-dialog') host.noFocusTrap = true;
+  if (host?.localName === 'md-dialog') {
+    host.noFocusTrap = true;
+    // Block clicks to page content while leaving the sidebar (z-index 50)
+    // and the dialog (z-index 35) above this layer.
+    const blocker = document.createElement('div');
+    blocker.className = 'dialog-backdrop-blocker';
+    document.body.append(blocker);
+    host.addEventListener('closed', () => blocker.remove(), { once: true });
+  }
 };
 
 /*
