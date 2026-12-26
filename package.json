@@ -1,7 +1,7 @@
 {
   "name": "classmemos",
   "private": true,
-  "version": "1.0.4",
+  "version": "1.1.0",
   "type": "module",
   "description": "ClassMemos · 班级每日备忘录系统 · Material 3 · 多班分离与完整权限管理",
   "scripts": {
