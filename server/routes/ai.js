@@ -1,11 +1,12 @@
 import express from 'express';
-import { loadDb, saveDb } from '../store.js';
+import { dateKey, loadDb, newId, saveDb, serializeMemo } from '../store.js';
 import { requireAuth } from '../auth.js';
 import { canAccessClass, resolvePermissions } from '../permissions.js';
 import {
   AiError,
   diffMemoSnapshots,
   getAiStatus,
+  markAiLogApplied,
   memoSnapshot,
   normalizeOcrResult,
   recordAiUsage,
@@ -111,7 +112,10 @@ router.post('/ai/ocr-memo', requireAuth, async (req, res) => {
       if (log) {
         log.error = emptyMessage;
         log.parsedResult = result;
-        log.proposedChanges = diffMemoSnapshots(memoBefore, result);
+        log.proposedChanges = diffMemoSnapshots(memoBefore, {
+          items: [...memoBefore.items, ...result.items],
+          note: result.note
+        });
       }
       saveDb(db);
       res.status(422).json({
@@ -126,7 +130,10 @@ router.post('/ai/ocr-memo', requireAuth, async (req, res) => {
 
     if (log) {
       log.parsedResult = result;
-      log.proposedChanges = diffMemoSnapshots(memoBefore, result);
+      log.proposedChanges = diffMemoSnapshots(memoBefore, {
+        items: [...memoBefore.items, ...result.items],
+        note: result.note
+      });
     }
     saveDb(db);
 
@@ -145,6 +152,80 @@ router.post('/ai/ocr-memo', requireAuth, async (req, res) => {
       ai: getAiStatus(db, req.user)
     });
   }
+});
+
+router.post('/ai/logs/:id/apply', requireAuth, (req, res) => {
+  const db = loadDb();
+  const perms = resolvePermissions(db, req.user);
+  if (!perms.has('memo.edit_today')) {
+    res.status(403).json({ error: '无权编辑今日备忘录' });
+    return;
+  }
+  const log = (Array.isArray(db.aiUsage) ? db.aiUsage : []).find(
+    (entry) => entry && entry.id === req.params.id && entry.userId === req.user.id
+  );
+  if (!log) {
+    res.status(404).json({ error: 'AI 使用记录不存在' });
+    return;
+  }
+  if (!log.classId) {
+    res.status(400).json({ error: '该 AI 记录缺少班级信息' });
+    return;
+  }
+  const cls = db.classes.find((c) => c.id === log.classId);
+  if (!cls) {
+    res.status(404).json({ error: '班级不存在' });
+    return;
+  }
+  if (!canAccessClass(db, req.user, cls.id)) {
+    res.status(403).json({ error: '无权访问该班级' });
+    return;
+  }
+  if (log.applied) {
+    res.status(409).json({ error: '该 AI 识别结果已经合并过' });
+    return;
+  }
+  if (!log.parsedResult) {
+    res.status(400).json({ error: '该 AI 记录没有可合并的识别结果' });
+    return;
+  }
+
+  const today = dateKey();
+  let memo = db.memos.find((m) => m.classId === cls.id && m.date === today);
+  const now = new Date().toISOString();
+  const authorName = req.user.displayName || req.user.username;
+  if (!memo) {
+    memo = {
+      id: newId('memo'),
+      classId: cls.id,
+      date: today,
+      items: [],
+      note: '',
+      authorId: req.user.id,
+      authorName,
+      createdAt: now,
+      updatedAt: now
+    };
+    db.memos.push(memo);
+  }
+  if (!Array.isArray(memo.items)) memo.items = [];
+  for (const item of memo.items) {
+    if (item && !item.id) item.id = newId('item');
+  }
+  for (const item of log.parsedResult.items || []) {
+    const subject = String(item?.subject || '').trim();
+    const content = String(item?.content || '').trim();
+    if (!subject && !content) continue;
+    memo.items.push({ id: newId('item'), subject, content });
+  }
+  memo.note = String(log.parsedResult.note || '').trim();
+  memo.authorId = req.user.id;
+  memo.authorName = authorName;
+  memo.updatedAt = now;
+
+  markAiLogApplied(db, log.id, req.user, cls.id);
+  saveDb(db);
+  res.json({ ok: true, memo: serializeMemo(memo), ai: getAiStatus(db, req.user) });
 });
 
 export default router;

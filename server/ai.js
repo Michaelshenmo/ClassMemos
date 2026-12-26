@@ -132,49 +132,77 @@ export function memoSnapshot(db, classId) {
 
 /** Describe how a memo changes from one snapshot to another. */
 export function diffMemoSnapshots(before, after) {
-  const prev = before || { items: [], note: '' };
-  const next = after || { items: [], note: '' };
-  const prevBySubject = new Map();
-  for (const item of prev.items || []) {
-    const key = String(item.subject || '').trim().toLowerCase();
-    if (key && !prevBySubject.has(key)) prevBySubject.set(key, item);
-  }
-  const nextKeys = new Set();
+  const normalize = (list) =>
+    (Array.isArray(list) ? list : []).map((item) => ({
+      subject: String(item?.subject || '').trim(),
+      content: String(item?.content || '').trim()
+    }));
+  const prev = {
+    items: normalize(before?.items),
+    note: String(before?.note || '').trim()
+  };
+  const next = {
+    items: normalize(after?.items),
+    note: String(after?.note || '').trim()
+  };
+  const prevUsed = new Array(prev.items.length).fill(false);
+  const nextMatched = new Array(next.items.length).fill(false);
+  const unchanged = [];
   const added = [];
   const modified = [];
-  const unchanged = [];
-  for (const item of next.items || []) {
-    const subject = String(item.subject || '').trim();
-    const content = String(item.content || '').trim();
-    const key = subject.toLowerCase();
-    if (key) nextKeys.add(key);
-    const existing = key ? prevBySubject.get(key) : null;
-    if (!existing) {
-      added.push({ subject, content });
-    } else if (String(existing.content || '').trim() !== content) {
-      modified.push({
-        subject,
-        before: String(existing.content || '').trim(),
-        after: content
-      });
-    } else {
-      unchanged.push({ subject, content });
+  const removed = [];
+
+  // First match identical items so appended duplicates are not mistaken for edits.
+  for (let i = 0; i < next.items.length; i += 1) {
+    const item = next.items[i];
+    const idx = prev.items.findIndex(
+      (old, j) =>
+        !prevUsed[j] &&
+        old.subject.toLowerCase() === item.subject.toLowerCase() &&
+        old.content === item.content
+    );
+    if (idx !== -1) {
+      prevUsed[idx] = true;
+      nextMatched[i] = true;
+      unchanged.push(item);
     }
   }
-  const removed = (prev.items || [])
-    .map((item) => ({
-      subject: String(item.subject || '').trim(),
-      content: String(item.content || '').trim()
-    }))
-    .filter((item) => !item.subject || !nextKeys.has(item.subject.toLowerCase()));
+
+  // Then match remaining items with the same subject as modifications.
+  for (let i = 0; i < next.items.length; i += 1) {
+    if (nextMatched[i]) continue;
+    const item = next.items[i];
+    const key = item.subject.toLowerCase();
+    if (!key) continue;
+    const idx = prev.items.findIndex(
+      (old, j) => !prevUsed[j] && old.subject.toLowerCase() === key
+    );
+    if (idx !== -1) {
+      prevUsed[idx] = true;
+      nextMatched[i] = true;
+      modified.push({
+        subject: item.subject,
+        before: prev.items[idx].content,
+        after: item.content
+      });
+    }
+  }
+
+  for (let i = 0; i < next.items.length; i += 1) {
+    if (!nextMatched[i]) added.push(next.items[i]);
+  }
+  for (let j = 0; j < prev.items.length; j += 1) {
+    if (!prevUsed[j]) removed.push(prev.items[j]);
+  }
+
   return {
     added,
     modified,
     removed,
     unchanged,
-    noteChanged: String(prev.note || '').trim() !== String(next.note || '').trim(),
-    noteBefore: String(prev.note || '').trim(),
-    noteAfter: String(next.note || '').trim()
+    noteChanged: prev.note !== next.note,
+    noteBefore: prev.note,
+    noteAfter: next.note
   };
 }
 

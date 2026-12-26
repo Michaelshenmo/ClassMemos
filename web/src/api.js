@@ -60,6 +60,7 @@ export const api = {
   changePassword: (payload) => request('/api/auth/password', { method: 'POST', body: payload }),
   aiStatus: () => request('/api/ai/status'),
   aiOcrMemo: (payload) => request('/api/ai/ocr-memo', { method: 'POST', body: payload }),
+  aiApplyOcr: (logId) => request(`/api/ai/logs/${logId}/apply`, { method: 'POST' }),
 
   classes: () => request('/api/classes'),
   getMemo: (classId) => request(`/api/classes/${classId}/memo`),

@@ -1810,29 +1810,9 @@ function openAiOcrDialog() {
     const currentItems = currentMemo?.items || [];
     const currentNote = currentMemo?.note || '';
 
-    const currentBySubject = new Map();
-    for (const item of currentItems) {
-      const key = String(item.subject || '').trim().toLowerCase();
-      if (key && !currentBySubject.has(key)) currentBySubject.set(key, item);
-    }
-    const proposedKeys = new Set();
     const proposedNodes = result.items.map((item) => {
       const subject = String(item.subject || '').trim();
       const content = String(item.content || '').trim();
-      const key = subject.toLowerCase();
-      if (key) proposedKeys.add(key);
-      const existing = key ? currentBySubject.get(key) : null;
-      let badge = '新增';
-      let badgeClass = 'ai-change-new';
-      if (existing) {
-        if (String(existing.content || '').trim() === content) {
-          badge = '未变化';
-          badgeClass = 'ai-change-same';
-        } else {
-          badge = '修改';
-          badgeClass = 'ai-change-mod';
-        }
-      }
       return h(
         'div',
         { class: 'ai-proposal-item' },
@@ -1844,22 +1824,14 @@ function openAiOcrDialog() {
             { class: 'ai-proposal-subject' },
             renderAiHighlightedText(subject || '未分类', corrections)
           ),
-          h('span', { class: `ai-change-badge ${badgeClass}`, text: badge })
+          h('span', { class: 'ai-change-badge ai-change-new', text: '新增' })
         ),
         h(
           'p',
           { class: 'ai-proposal-content' },
           renderAiHighlightedText(content || '（空）', corrections)
-        ),
-        existing && String(existing.content || '').trim() !== content
-          ? h('p', { class: 'ai-old-note', text: `原内容：${String(existing.content || '').trim()}` })
-          : null
+        )
       );
-    });
-
-    const removedItems = currentItems.filter((item) => {
-      const key = String(item.subject || '').trim().toLowerCase();
-      return !key || !proposedKeys.has(key);
     });
 
     const note = String(result.note || '').trim();
@@ -1887,11 +1859,14 @@ function openAiOcrDialog() {
       ),
       h('p', {
         class: 'muted',
-        text:
-          currentMemo && (currentItems.length || currentNote)
-            ? '确认后将用识别结果替换今日备忘录的现有内容：'
-            : '确认后将把以下内容写入今日备忘录：'
+        text: '确认后会将识别出的作业追加到今日备忘录，不会修改已有作业：'
       }),
+      currentItems.length
+        ? h('p', {
+            class: 'muted',
+            text: `现有 ${currentItems.length} 项作业将保持不变。`
+          })
+        : null,
       h(
         'div',
         { class: 'ai-proposal-list' },
@@ -1915,24 +1890,6 @@ function openAiOcrDialog() {
             currentNote && note !== currentNote
               ? h('p', { class: 'ai-old-note', text: `原备注：${currentNote}` })
               : null
-          )
-        : null,
-      removedItems.length
-        ? h(
-            'div',
-            { class: 'ai-removed-list' },
-            h('h4', { text: '以下现有条目将被移除' }),
-            ...removedItems.map((item) =>
-              h(
-                'div',
-                { class: 'ai-removed-item' },
-                h('span', { class: 'ai-change-badge ai-change-remove', text: '移除' }),
-                h(
-                  'span',
-                  { text: `${String(item.subject || '未分类').trim()}：${String(item.content || '').trim()}` }
-                )
-              )
-            )
           )
         : null,
       corrections.length
@@ -1965,17 +1922,19 @@ function openAiOcrDialog() {
       'md-filled-button',
       {
         '@click': async () => {
+          if (!lastLogId) {
+            toast('缺少 AI 使用记录，无法应用', true);
+            return;
+          }
           applyButton.disabled = true;
           try {
-            await api.saveMemo(cls.id, {
-              items: result.items.map((item) => ({
-                subject: String(item.subject || '').trim(),
-                content: String(item.content || '').trim()
-              })),
-              note: String(result.note || '').trim(),
-              aiLogId: lastLogId
-            });
-            toast('今日备忘录已更新');
+            const data = await api.aiApplyOcr(lastLogId);
+            if (data?.memo && state.today) state.today.memo = data.memo;
+            if (data?.ai) {
+              aiState = data.ai;
+              if (state.me) state.me.ai = data.ai;
+            }
+            toast('今日备忘录已追加');
             dlg.close('ok');
             refreshContent();
           } catch (err) {
