@@ -2617,8 +2617,24 @@ md-icon-button .mi-svg {
 
 /* ------------------------------- AI usage logs ------------------------------- */
 .ai-log-list {
-  display: grid;
-  gap: 12px;
+  display: block;
+}
+
+.ai-log-row .history-head {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.ai-log-row .history-date {
+  min-width: 180px;
+}
+
+.ai-log-row .ai-change-badge {
+  margin-left: 0;
+}
+
+.ai-log-detail-meta {
+  margin: 0;
 }
 
 .ai-log-card {

@@ -154,7 +154,7 @@ const state = {
     defaultGroupId: null,
     overview: null,
     users: { items: [], page: 1, pageSize: 50, total: 0, totalPages: 1, search: '', groupId: '', classId: '' },
-    aiLogs: { items: [], page: 1, pageSize: 20, total: 0, totalPages: 1 }
+    aiLogs: { items: [], page: 1, pageSize: 20, total: 0, totalPages: 1, expanded: new Set() }
   },
   searchTimer: null,
   sidebarCollapsed: localStorage.getItem('std_sidebar') === 'collapsed'
@@ -5068,110 +5068,138 @@ function renderAiChangeDiff(changes) {
 }
 
 function renderAiLogCard(log) {
+  const expanded = state.manage.aiLogs.expanded.has(log.id);
+  const chevron = iconEl({ text: expanded ? 'expand_more' : 'chevron_right' });
   const statusBadge = log.applied
     ? h('span', { class: 'ai-change-badge ai-change-new', text: '已合并' })
     : h('span', { class: 'ai-change-badge ai-change-same', text: '未合并' });
-  const parsed = log.parsedResult;
-  const resultNodes = [];
-  if (parsed) {
-    (parsed.items || []).forEach((item) => {
-      resultNodes.push(
-        h(
-          'div',
-          { class: 'ai-log-result-item' },
-          h('strong', { text: item.subject || '未分类' }),
-          h('span', { text: `：${item.content || ''}` })
-        )
-      );
-    });
-    if (parsed.note) {
-      resultNodes.push(
-        h('div', { class: 'ai-log-result-item' }, h('strong', { text: '备注' }), h('span', { text: `：${parsed.note}` }))
-      );
-    }
-    if (Array.isArray(parsed.corrections) && parsed.corrections.length) {
-      parsed.corrections.forEach((item) => {
+  const userLabel = log.displayName || log.username || '未知用户';
+  const userText = log.username ? `${userLabel}（${log.username}）` : userLabel;
+  const countPill = h('span', {
+    class: 'count-pill',
+    text: `${Number(log.tokens || 0).toLocaleString()} tokens · ${formatCredits(log.credits)} credits`
+  });
+
+  const bodyInner = h('div', { class: 'history-body-inner ai-log-detail' });
+  const body = h(
+    'div',
+    { class: `history-body${expanded ? ' expanded' : ''}` },
+    bodyInner
+  );
+
+  function renderBody() {
+    bodyInner.replaceChildren();
+    const parsed = log.parsedResult;
+    const resultNodes = [];
+    if (parsed) {
+      (parsed.items || []).forEach((item) => {
         resultNodes.push(
           h(
             'div',
             { class: 'ai-log-result-item' },
-            h('span', { class: 'ai-correction-original', text: item.original }),
-            h('span', { text: ' → ' }),
-            h('mark', { class: 'ai-correction', text: item.corrected }),
-            item.reason ? h('span', { class: 'muted', text: `（${item.reason}）` }) : null
+            h('strong', { text: item.subject || '未分类' }),
+            h('span', { text: `：${item.content || ''}` })
           )
         );
       });
-    }
-    if (!resultNodes.length) {
-      resultNodes.push(h('p', { class: 'muted', text: 'AI 未识别到有效条目' }));
-    }
-  } else if (log.error) {
-    resultNodes.push(h('p', { class: 'error-text', text: log.error }));
-  } else {
-    resultNodes.push(h('p', { class: 'muted', text: '无解析结果' }));
-  }
-
-  const details = h(
-    'details',
-    { class: 'ai-log-details' },
-    h('summary', { text: '查看详情' }),
-    h(
-      'div',
-      { class: 'ai-log-section' },
-      h('h5', { text: 'AI 实际输出' }),
-      h('pre', { class: 'ai-log-raw', text: log.rawOutput || '（无）' })
-    ),
-    h('div', { class: 'ai-log-section' }, h('h5', { text: 'AI 识别结果' }), ...resultNodes),
-    h(
-      'div',
-      { class: 'ai-log-section' },
-      h('h5', { text: 'AI 提议的备忘录变更' }),
-      renderAiChangeDiff(log.proposedChanges)
-    ),
-    h(
-      'div',
-      { class: 'ai-log-section' },
-      h('h5', { text: log.applied ? '最终合并结果' : '最终状态' }),
-      log.applied
-        ? h(
+      if (parsed.note) {
+        resultNodes.push(
+          h(
             'div',
-            {},
-            h('p', { class: 'muted', text: `合并时间：${formatDate(log.appliedAt)}` }),
-            renderAiChangeDiff(log.appliedChanges)
+            { class: 'ai-log-result-item' },
+            h('strong', { text: '备注' }),
+            h('span', { text: `：${parsed.note}` })
           )
-        : h('p', { class: 'muted', text: '用户未将本次识别结果合并到备忘录' })
-    )
-  );
+        );
+      }
+      if (Array.isArray(parsed.corrections) && parsed.corrections.length) {
+        parsed.corrections.forEach((item) => {
+          resultNodes.push(
+            h(
+              'div',
+              { class: 'ai-log-result-item' },
+              h('span', { class: 'ai-correction-original', text: item.original }),
+              h('span', { text: ' → ' }),
+              h('mark', { class: 'ai-correction', text: item.corrected }),
+              item.reason ? h('span', { class: 'muted', text: `（${item.reason}）` }) : null
+            )
+          );
+        });
+      }
+      if (!resultNodes.length) {
+        resultNodes.push(h('p', { class: 'muted', text: 'AI 未识别到有效条目' }));
+      }
+    } else if (log.error) {
+      resultNodes.push(h('p', { class: 'error-text', text: log.error }));
+    } else {
+      resultNodes.push(h('p', { class: 'muted', text: '无解析结果' }));
+    }
 
-  return h(
-    'div',
-    { class: 'ai-log-card' },
-    h(
-      'div',
-      { class: 'ai-log-head' },
+    bodyInner.append(
+      h('p', {
+        class: 'muted ai-log-detail-meta',
+        text: `班级：${log.className || '—'}${log.model ? ` · 模型：${log.provider ? `${log.provider} / ` : ''}${log.model}` : ''}`
+      }),
       h(
         'div',
-        { class: 'ai-log-title' },
-        h('strong', { text: log.displayName || log.username || '未知用户' }),
-        log.username ? h('span', { class: 'muted', text: `（${log.username}）` }) : null
+        { class: 'ai-log-section' },
+        h('h5', { text: 'AI 实际输出' }),
+        h('pre', { class: 'ai-log-raw', text: log.rawOutput || '（无）' })
       ),
-      statusBadge
-    ),
-    h(
-      'div',
-      { class: 'ai-log-meta' },
-      h('span', { text: `时间：${formatDate(log.createdAt)}` }),
-      h('span', { text: `班级：${log.className || '—'}` }),
-      h('span', {
-        text: `消耗：${Number(log.tokens || 0).toLocaleString()} tokens / ${formatCredits(log.credits)} credits`
-      }),
-      log.model
-        ? h('span', { text: `模型：${log.provider ? `${log.provider} / ` : ''}${log.model}` })
-        : null
-    ),
-    details
+      h('div', { class: 'ai-log-section' }, h('h5', { text: 'AI 识别结果' }), ...resultNodes),
+      h(
+        'div',
+        { class: 'ai-log-section' },
+        h('h5', { text: 'AI 提议的备忘录变更' }),
+        renderAiChangeDiff(log.proposedChanges)
+      ),
+      h(
+        'div',
+        { class: 'ai-log-section' },
+        h('h5', { text: log.applied ? '最终合并结果' : '最终状态' }),
+        log.applied
+          ? h(
+              'div',
+              {},
+              h('p', { class: 'muted', text: `合并时间：${formatDate(log.appliedAt)}` }),
+              renderAiChangeDiff(log.appliedChanges)
+            )
+          : h('p', { class: 'muted', text: '用户未将本次识别结果合并到备忘录' })
+      )
+    );
+  }
+
+  const head = h(
+    'div',
+    {
+      class: 'history-head ai-log-row-head',
+      '@click': () => {
+        const open = body.classList.contains('expanded');
+        if (open) {
+          body.classList.remove('expanded');
+          state.manage.aiLogs.expanded.delete(log.id);
+          chevron.textContent = 'chevron_right';
+        } else {
+          body.classList.add('expanded');
+          state.manage.aiLogs.expanded.add(log.id);
+          chevron.textContent = 'expand_more';
+          renderBody();
+        }
+      }
+    },
+    chevron,
+    iconEl({ text: 'smart_toy' }),
+    h('span', {
+      class: 'history-date',
+      text: `${userText} · ${formatDate(log.createdAt)}`
+    }),
+    countPill,
+    statusBadge
   );
+
+  const row = h('div', { class: 'history-row ai-log-row' }, head, body);
+  if (expanded) renderBody();
+  return row;
 }
 
 async function renderAiLogs(main) {
@@ -5224,6 +5252,7 @@ async function renderAiLogs(main) {
     card.append(
       pagination(state.manage.aiLogs.page, state.manage.aiLogs.totalPages, (page) => {
         state.manage.aiLogs.page = page;
+        state.manage.aiLogs.expanded = new Set();
         refreshContent();
       })
     );
