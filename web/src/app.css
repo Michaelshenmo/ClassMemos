@@ -2016,6 +2016,13 @@ a {
   inset: 0;
   z-index: 34;
   background: rgba(0, 0, 0, 0.32);
+  opacity: 0;
+  transition: opacity 0.15s linear;
+}
+
+.dialog-backdrop-blocker.visible {
+  opacity: 1;
+  transition: opacity 0.5s linear;
 }
 
 /* Request failure state */

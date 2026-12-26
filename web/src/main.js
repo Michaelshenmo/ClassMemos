@@ -54,6 +54,9 @@ HTMLDialogElement.prototype.showModal = function showModalAsNonModal() {
     blocker.className = 'dialog-backdrop-blocker';
     blocker.style.zIndex = String(baseZ);
     document.body.append(blocker);
+    void blocker.offsetWidth;
+    blocker.classList.add('visible');
+    host.addEventListener('close', () => blocker.classList.remove('visible'));
     host.addEventListener('closed', () => blocker.remove(), { once: true });
   }
 };
