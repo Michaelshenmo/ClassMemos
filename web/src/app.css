@@ -2428,13 +2428,12 @@ md-icon-button .mi-svg {
 /* ------------------------------- AI OCR ------------------------------- */
 .ai-gradient-button {
   --md-filled-tonal-button-container-color: transparent;
-  /* panpan-students themePalette derivation applied to the two seed colors,
-     with a higher saturation factor for a more vivid secondary gradient:
-     #97d9e1 -> hsl(186 55%), saturation 55 * 0.8 = 44%
-     #d9afd9 -> hsl(300 36%), saturation 36 * 0.8 = 29%
-     Light uses tone 90; dark uses tone 25. */
-  --app-ai-gradient-start: hsl(186 44% 90%);
-  --app-ai-gradient-end: hsl(300 29% 90%);
+  /* panpan-students themePalette derivation applied to the two seed colors:
+     #97d9e1 -> hsl(186 55%), #d9afd9 -> hsl(300 36%).
+     Light uses the seed saturation at tone 86 for a more vivid look;
+     dark keeps the slightly muted saturation at tone 25. */
+  --app-ai-gradient-start: hsl(186 55% 86%);
+  --app-ai-gradient-end: hsl(300 36% 86%);
   border-radius: 12px;
   background: linear-gradient(
     135deg,
