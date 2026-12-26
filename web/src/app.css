@@ -2428,18 +2428,19 @@ md-icon-button .mi-svg {
 /* ------------------------------- AI OCR ------------------------------- */
 .ai-gradient-button {
   --md-filled-tonal-button-container-color: transparent;
+  --md-filled-tonal-button-label-text-color: #131c2b;
+  --md-filled-tonal-button-hover-label-text-color: #131c2b;
+  --md-filled-tonal-button-focus-label-text-color: #131c2b;
+  --md-filled-tonal-button-pressed-label-text-color: #131c2b;
+  --md-filled-tonal-button-icon-color: #131c2b;
+  --md-filled-tonal-button-hover-icon-color: #131c2b;
+  --md-filled-tonal-button-focus-icon-color: #131c2b;
+  --md-filled-tonal-button-pressed-icon-color: #131c2b;
+  --md-filled-tonal-button-hover-state-layer-color: #131c2b;
+  --app-ripple-color: #131c2b;
   border-radius: 12px;
-  /* Keep the original blue -> purple -> violet range, blended into the
-     secondary container tone with a brighter lift. */
-  background:
-    linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.1)),
-    linear-gradient(
-      135deg,
-      color-mix(in srgb, #4f7cff 10%, var(--md-sys-color-secondary-container)) 0%,
-      color-mix(in srgb, #7b5cff 10%, var(--md-sys-color-secondary-container)) 52%,
-      color-mix(in srgb, #c76bff 10%, var(--md-sys-color-secondary-container)) 100%
-    );
-  color: var(--md-sys-color-on-secondary-container);
+  background: linear-gradient(135deg, #97d9e1 0%, #d9afd9 100%);
+  color: #131c2b;
   box-shadow: 0 2px 6px color-mix(in srgb, var(--md-sys-color-shadow) 12%, transparent);
 }
 
