@@ -4932,7 +4932,7 @@ function renderAiSettings(main) {
   );
 
   const reset = h(
-    'md-outlined-button',
+    'md-text-button',
     {
       '@click': async () => {
         const ok = await confirmDialog(
@@ -4986,7 +4986,7 @@ function renderAiSettings(main) {
         class: 'muted',
         text: '每百万 tokens = 1 credit。每周 AI 使用额度请在「用户组管理 → 属性」中配置，-1 表示无限制。'
       }),
-      h('div', { class: 'actions', style: { marginTop: '16px' } }, reset, save)
+      h('div', { class: 'actions', style: { marginTop: '16px' } }, save, reset)
     )
   );
 }
