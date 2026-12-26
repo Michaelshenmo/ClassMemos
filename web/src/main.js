@@ -5236,7 +5236,6 @@ function renderAiLogCard(log) {
       title: '点击查看详情',
       '@click': () => openAiLogDialog(log)
     },
-    iconEl({ text: 'chevron_right' }),
     iconEl({ text: 'smart_toy' }),
     h('span', {
       class: 'history-date',
