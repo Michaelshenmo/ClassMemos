@@ -2439,7 +2439,11 @@ md-icon-button .mi-svg {
   --md-filled-tonal-button-hover-state-layer-color: #131c2b;
   --app-ripple-color: #131c2b;
   border-radius: 12px;
-  background: linear-gradient(135deg, #97d9e1 0%, #d9afd9 100%);
+  background: linear-gradient(
+    135deg,
+    rgba(151, 217, 225, 0.85) 0%,
+    rgba(217, 175, 217, 0.85) 100%
+  );
   color: #131c2b;
   box-shadow: 0 2px 6px color-mix(in srgb, var(--md-sys-color-shadow) 12%, transparent);
 }
