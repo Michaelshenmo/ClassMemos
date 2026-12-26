@@ -39,11 +39,22 @@ HTMLDialogElement.prototype.showModal = function showModalAsNonModal() {
   // scrim also covers dialogs opened before it.
   const openCount = document.querySelectorAll('md-dialog[open]').length;
   const baseZ = 34 + openCount * 2;
-  nativeDialogShow.call(this);
+  const scrollX = window.scrollX;
+  const scrollY = window.scrollY;
+  const restoreScroll = () => {
+    if (window.scrollX !== scrollX || window.scrollY !== scrollY) {
+      window.scrollTo(scrollX, scrollY);
+    }
+  };
+  // Apply fixed positioning before showing; otherwise the browser can scroll
+  // the page to the dialog element that was appended at the end of <body>.
   this.style.position = 'fixed';
   this.style.inset = '0';
   this.style.margin = 'auto';
   this.style.zIndex = String(baseZ + 1);
+  nativeDialogShow.call(this);
+  restoreScroll();
+  requestAnimationFrame(restoreScroll);
   const host = this.getRootNode()?.host;
   if (host?.localName === 'md-dialog') {
     host.noFocusTrap = true;
