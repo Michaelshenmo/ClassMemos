@@ -5590,16 +5590,12 @@ async function boot() {
  * press, including WebViews that synthesize a mouse event after a touch.
  */
 const RIPPLE_TARGETS = '.side-item, .side-sub-item, .user-chip, .history-head';
+const MATERIAL_RIPPLE_TARGETS =
+  'md-filled-button, md-filled-tonal-button, md-outlined-button, md-text-button, md-icon-button';
 const activeRipples = new Map();
 const recentTouches = new WeakMap();
 
-function createRipple(host, event) {
-  let container = host.querySelector('.ripple-container');
-  if (!container) {
-    container = document.createElement('span');
-    container.className = 'ripple-container';
-    host.append(container);
-  }
+function appendRipple(container, host, event) {
   const rect = host.getBoundingClientRect();
   const x = event.clientX - rect.left;
   const y = event.clientY - rect.top;
@@ -5617,26 +5613,79 @@ function createRipple(host, event) {
   return ripple;
 }
 
+function createRipple(host, event) {
+  let container = host.querySelector('.ripple-container');
+  if (!container) {
+    container = document.createElement('span');
+    container.className = 'ripple-container';
+    host.append(container);
+  }
+  return appendRipple(container, host, event);
+}
+
+function rippleColorFor(host) {
+  const style = getComputedStyle(host);
+  const name = host.localName;
+  let variable = '';
+  if (name === 'md-filled-button') variable = '--md-sys-color-on-primary';
+  else if (name === 'md-filled-tonal-button') variable = '--md-sys-color-on-secondary-container';
+  else if (name === 'md-outlined-button' || name === 'md-text-button') {
+    variable = '--md-sys-color-primary';
+  } else if (name === 'md-icon-button') variable = '--md-sys-color-on-surface-variant';
+  const themed = variable ? style.getPropertyValue(variable).trim() : '';
+  return themed || style.color || 'currentColor';
+}
+
+function createOverlayRipple(host, event) {
+  const rect = host.getBoundingClientRect();
+  const container = document.createElement('span');
+  container.className = 'ripple-overlay-container';
+  container.style.left = `${rect.left}px`;
+  container.style.top = `${rect.top}px`;
+  container.style.width = `${rect.width}px`;
+  container.style.height = `${rect.height}px`;
+  container.style.color = rippleColorFor(host);
+  document.body.append(container);
+  return appendRipple(container, host, event);
+}
+
+function removeRipple(ripple) {
+  const parent = ripple.parentElement;
+  ripple.remove();
+  if (parent && parent.classList.contains('ripple-overlay-container')) parent.remove();
+}
+
 function releaseRipple(ripple) {
   if (!ripple || ripple.dataset.leaving === '1') return;
   ripple.dataset.leaving = '1';
   const child = ripple.querySelector('.ripple-child');
   if (!child) {
-    ripple.remove();
+    removeRipple(ripple);
     return;
   }
   // MUI removes the ripple after its fixed 550ms exit duration, even when the
   // expand animation is still running.
   child.classList.add('ripple-child-leaving');
-  child.addEventListener('animationend', () => ripple.remove(), { once: true });
+  child.addEventListener('animationend', () => removeRipple(ripple), { once: true });
   // Fallback for WebViews that do not fire animationend reliably.
-  setTimeout(() => ripple.remove(), 700);
+  setTimeout(() => removeRipple(ripple), 700);
 }
 
 document.addEventListener('pointerdown', (event) => {
   if (event.isPrimary === false || event.button !== 0 || activeRipples.has(event.pointerId)) return;
-  const host = event.target instanceof Element ? event.target.closest(RIPPLE_TARGETS) : null;
-  if (!host || host.disabled) return;
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target) return;
+  const directHost = target.closest(RIPPLE_TARGETS);
+  const materialHost = directHost ? null : target.closest(MATERIAL_RIPPLE_TARGETS);
+  const host = directHost || materialHost;
+  if (!host) return;
+  if (
+    host.disabled ||
+    host.hasAttribute('disabled') ||
+    host.getAttribute('aria-disabled') === 'true'
+  ) {
+    return;
+  }
 
   const now = performance.now();
   const lastTouch = recentTouches.get(host);
@@ -5654,7 +5703,10 @@ document.addEventListener('pointerdown', (event) => {
     recentTouches.set(host, { x: event.clientX, y: event.clientY, at: now });
   }
 
-  activeRipples.set(event.pointerId, createRipple(host, event));
+  activeRipples.set(
+    event.pointerId,
+    directHost ? createRipple(host, event) : createOverlayRipple(host, event)
+  );
 });
 
 for (const type of ['pointerup', 'pointercancel']) {

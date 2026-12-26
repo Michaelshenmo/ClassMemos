@@ -55,6 +55,27 @@ a {
   color: var(--md-sys-color-primary);
 }
 
+/* Cloudreve-style 12px radius for every Material button. */
+md-filled-button {
+  --md-filled-button-container-shape: 12px;
+}
+
+md-filled-tonal-button {
+  --md-filled-tonal-button-container-shape: 12px;
+}
+
+md-outlined-button {
+  --md-outlined-button-container-shape: 12px;
+}
+
+md-text-button {
+  --md-text-button-container-shape: 12px;
+}
+
+md-icon-button {
+  --md-icon-button-state-layer-shape: 12px;
+}
+
 .hidden {
   display: none !important;
 }
@@ -143,7 +164,7 @@ a {
   align-items: center;
   gap: 8px;
   padding: 6px 12px;
-  border-radius: 999px;
+  border-radius: 12px;
   background: var(--md-sys-color-secondary-container);
   color: var(--md-sys-color-on-secondary-container);
   font-size: 0.85rem;
@@ -225,7 +246,7 @@ a {
   align-items: center;
   gap: 8px;
   padding: 10px 16px;
-  border-radius: 999px;
+  border-radius: 12px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--md-sys-color-on-surface-variant);
@@ -2286,6 +2307,14 @@ md-icon-button .mi-svg {
 
 /* Mirrors MUI/Cloudreve TouchRipple: the outer circle expands while the inner
    child fades out independently, so releasing a quick tap starts fading at once. */
+.ripple-overlay-container {
+  position: fixed;
+  overflow: hidden;
+  border-radius: 12px;
+  pointer-events: none;
+  z-index: 390;
+}
+
 .ripple {
   position: absolute;
   display: block;
