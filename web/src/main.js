@@ -49,9 +49,14 @@ HTMLDialogElement.prototype.showModal = function showModalAsNonModal() {
   // Apply fixed positioning before showing; otherwise the browser can scroll
   // the page to the dialog element that was appended at the end of <body>.
   this.style.position = 'fixed';
-  this.style.inset = '0';
+  this.style.left = 'var(--app-dialog-left, 0px)';
+  this.style.right = 'var(--app-dialog-right, 0px)';
+  this.style.top = 'var(--app-dialog-top, 0px)';
+  this.style.bottom = 'var(--app-dialog-bottom, 0px)';
   this.style.margin = 'auto';
   this.style.zIndex = String(baseZ + 1);
+  this.style.transition =
+    'left 0.24s cubic-bezier(0.2, 0, 0, 1), right 0.24s cubic-bezier(0.2, 0, 0, 1), top 0.24s cubic-bezier(0.2, 0, 0, 1), bottom 0.24s cubic-bezier(0.2, 0, 0, 1)';
   nativeDialogShow.call(this);
   restoreScroll();
   requestAnimationFrame(restoreScroll);
@@ -79,6 +84,32 @@ HTMLDialogElement.prototype.showModal = function showModalAsNonModal() {
 function topOpenDialog() {
   const dialogs = [...document.querySelectorAll('md-dialog[open]')];
   return dialogs.length ? dialogs[dialogs.length - 1] : null;
+}
+
+/** Center dialogs inside the visible content area (excluding the sidebar). */
+function updateDialogArea() {
+  const root = document.documentElement;
+  const sidebar = document.querySelector('.sidebar');
+  const main = document.querySelector('.app-main');
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  let left = 0;
+  let right = 0;
+  let top = 0;
+  let bottom = 0;
+  if (sidebar && main) {
+    if (window.matchMedia('(max-width: 900px)').matches) {
+      const bar = sidebar.getBoundingClientRect();
+      top = Math.max(0, Math.min(vh, Math.round(bar.bottom)));
+    } else {
+      const width = sidebar.classList.contains('collapsed') ? 76 : 264;
+      left = Math.max(0, Math.min(vw, width));
+    }
+  }
+  root.style.setProperty('--app-dialog-left', `${left}px`);
+  root.style.setProperty('--app-dialog-right', `${right}px`);
+  root.style.setProperty('--app-dialog-top', `${top}px`);
+  root.style.setProperty('--app-dialog-bottom', `${bottom}px`);
 }
 
 /** Close open dialogs after an actual sidebar action (not collapse / hover). */
@@ -1164,6 +1195,7 @@ function toggleSidebar(button) {
   localStorage.setItem('std_sidebar', state.sidebarCollapsed ? 'collapsed' : 'expanded');
   const aside = document.querySelector('.sidebar');
   if (aside) aside.classList.toggle('collapsed', state.sidebarCollapsed);
+  updateDialogArea();
   if (button) {
     button.title = state.sidebarCollapsed ? '展开侧边栏' : '折叠侧边栏';
     button.replaceChildren(iconEl({ text: state.sidebarCollapsed ? 'chevron_right' : 'chevron_left' }));
@@ -5431,6 +5463,7 @@ async function render() {
   closeMobileFlyout();
   if (!state.auth) {
     renderLogin();
+    updateDialogArea();
     return;
   }
 
@@ -5446,6 +5479,7 @@ async function render() {
   const content = h('div', { class: 'view-content' });
   const main = h('div', { class: 'app-main' }, topBar(), content);
   app.replaceChildren(h('div', { class: 'app-shell' }, sidebar(), main));
+  updateDialogArea();
 
   content.append(loadingBlock());
   let failure = null;
@@ -5797,7 +5831,10 @@ document.addEventListener(
   },
   true
 );
-window.addEventListener('resize', closeMobileFlyout);
+window.addEventListener('resize', () => {
+  closeMobileFlyout();
+  updateDialogArea();
+});
 window.addEventListener(
   'scroll',
   () => {
