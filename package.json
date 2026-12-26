@@ -21,7 +21,7 @@
     "marked": "^18.0.13"
   },
   "devDependencies": {
-    "concurrently": "^9.1.2",
+    "concurrently": "^10.1.0",
     "vite": "^6.3.5"
   }
 }
