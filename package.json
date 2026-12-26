@@ -15,10 +15,10 @@
   },
   "dependencies": {
     "@material/web": "^2.4.0",
-    "dompurify": "^3.4.15",
+    "dompurify": "^3.5.2",
     "exceljs": "^4.4.0",
     "express": "^4.21.2",
-    "marked": "^18.0.13"
+    "marked": "^18.4.4"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",
