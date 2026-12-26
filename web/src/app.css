@@ -2381,10 +2381,6 @@ md-icon-button .mi-svg {
 }
 
 /* ------------------------------- AI OCR ------------------------------- */
-.ai-ocr-trigger {
-  margin-left: 4px;
-}
-
 .ai-ocr-dialog {
   min-width: min(560px, 84vw);
 }

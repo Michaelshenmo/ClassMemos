@@ -1994,22 +1994,22 @@ async function renderToday(main) {
     { class: 'card-head' },
     iconEl({ text: 'today' }),
     h('h3', { text: `${cls.name} · 今日备忘录` }),
-    canAiOcr
-      ? h(
-          'md-filled-tonal-button',
-          {
-            class: 'ai-ocr-trigger',
-            '@click': () => openAiOcrDialog()
-          },
-          iconEl({ slot: 'icon', text: 'photo_camera' }),
-          '拍照上传'
-        )
-      : null,
     h('div', { class: 'spacer' }),
     canEdit
       ? h(
           'div',
           { class: 'actions' },
+          canAiOcr
+            ? h(
+                'md-filled-tonal-button',
+                {
+                  class: 'ai-ocr-trigger',
+                  '@click': () => openAiOcrDialog()
+                },
+                iconEl({ slot: 'icon', text: 'photo_camera' }),
+                '拍照上传'
+              )
+            : null,
           h(
             'md-filled-tonal-button',
             { '@click': () => openMemoItemDialog(null) },
