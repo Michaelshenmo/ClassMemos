@@ -2102,11 +2102,11 @@ async function renderToday(main) {
             ? h(
                 'md-filled-tonal-button',
                 {
-                  class: 'ai-ocr-trigger',
+                  class: 'ai-ocr-trigger ai-gradient-button',
                   '@click': () => openAiOcrDialog()
                 },
-                iconEl({ slot: 'icon', text: 'photo_camera' }),
-                '拍照上传'
+                iconEl({ slot: 'icon', text: 'smart_toy' }),
+                '识别图片'
               )
             : null,
           h(
@@ -5673,6 +5673,8 @@ function createRipple(host, event) {
 
 function rippleColorFor(host) {
   const style = getComputedStyle(host);
+  const custom = style.getPropertyValue('--app-ripple-color').trim();
+  if (custom) return custom;
   const name = host.localName;
   let variable = '';
   if (name === 'md-filled-button') variable = '--md-sys-color-on-primary';

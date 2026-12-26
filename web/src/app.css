@@ -2426,6 +2426,30 @@ md-icon-button .mi-svg {
 }
 
 /* ------------------------------- AI OCR ------------------------------- */
+.ai-gradient-button {
+  --md-filled-tonal-button-container-color: transparent;
+  --md-filled-tonal-button-label-text-color: #fff;
+  --md-filled-tonal-button-hover-label-text-color: #fff;
+  --md-filled-tonal-button-focus-label-text-color: #fff;
+  --md-filled-tonal-button-pressed-label-text-color: #fff;
+  --md-filled-tonal-button-icon-color: #fff;
+  --md-filled-tonal-button-hover-icon-color: #fff;
+  --md-filled-tonal-button-focus-icon-color: #fff;
+  --md-filled-tonal-button-pressed-icon-color: #fff;
+  --md-filled-tonal-button-hover-state-layer-color: #fff;
+  --md-filled-tonal-button-hover-state-layer-opacity: 0.08;
+  --app-ripple-color: #fff;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #4f7cff 0%, #7b5cff 52%, #c76bff 100%);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(107, 91, 255, 0.28);
+  transition: filter 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ai-gradient-button:hover {
+  filter: brightness(1.06);
+}
+
 .ai-ocr-dialog {
   min-width: min(560px, 84vw);
 }
