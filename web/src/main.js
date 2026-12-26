@@ -65,14 +65,35 @@ HTMLDialogElement.prototype.showModal = function showModalAsNonModal() {
  * Clicking outside a dialog closes it. Dialogs are non-modal, so the click
  * still reaches the target (including the sidebar) and its action runs.
  */
+function topOpenDialog() {
+  const dialogs = [...document.querySelectorAll('md-dialog[open]')];
+  return dialogs.length ? dialogs[dialogs.length - 1] : null;
+}
+
 document.addEventListener(
   'pointerdown',
   (event) => {
-    const dialogs = [...document.querySelectorAll('md-dialog[open]')];
-    if (!dialogs.length) return;
-    const top = dialogs[dialogs.length - 1];
+    const top = topOpenDialog();
+    if (!top) return;
+    if (top.hasAttribute('data-locked')) return;
     if (event.composedPath().includes(top)) return;
     top.close('cancel');
+  },
+  true
+);
+
+/*
+ * While a dialog is locked (e.g. AI recognition is running), pointerdown still
+ * reaches the page so ripple animations play, but click actions are swallowed.
+ */
+document.addEventListener(
+  'click',
+  (event) => {
+    const top = topOpenDialog();
+    if (!top || !top.hasAttribute('data-locked')) return;
+    if (event.composedPath().includes(top)) return;
+    event.preventDefault();
+    event.stopPropagation();
   },
   true
 );
@@ -1617,6 +1638,13 @@ function openAiOcrDialog() {
 
   const dlg = h('md-dialog', {}, headline, content, actions);
   document.body.append(dlg);
+  const setLocked = (locked) => {
+    if (locked) dlg.setAttribute('data-locked', '');
+    else dlg.removeAttribute('data-locked');
+  };
+  dlg.addEventListener('cancel', (event) => {
+    if (dlg.hasAttribute('data-locked')) event.preventDefault();
+  });
   dlg.addEventListener('closed', () => {
     closed = true;
     fileInput.remove();
@@ -1650,6 +1678,7 @@ function openAiOcrDialog() {
   });
 
   function renderUpload() {
+    setLocked(false);
     headline.textContent = 'AI 智能录入 · 选择图片';
     const uploadBox = h(
       'div',
@@ -1702,6 +1731,7 @@ function openAiOcrDialog() {
   }
 
   function renderPreview() {
+    setLocked(false);
     step = 'preview';
     headline.textContent = 'AI 智能录入 · 确认图片';
     const allowed = canUseAi();
@@ -1727,6 +1757,7 @@ function openAiOcrDialog() {
   }
 
   function renderProcessing() {
+    setLocked(true);
     headline.textContent = 'AI 智能录入 · 识别中';
     content.replaceChildren(
       h(
@@ -1741,6 +1772,7 @@ function openAiOcrDialog() {
   }
 
   function renderError() {
+    setLocked(false);
     step = 'error';
     headline.textContent = 'AI 智能录入 · 识别失败';
     const usageText = lastUsage
@@ -1766,6 +1798,7 @@ function openAiOcrDialog() {
   }
 
   function renderResult() {
+    setLocked(false);
     step = 'result';
     headline.textContent = 'AI 智能录入 · 确认更改';
     const result = lastResult || { items: [], note: '', corrections: [] };
