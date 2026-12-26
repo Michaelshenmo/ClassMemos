@@ -7,6 +7,7 @@ import publicRoutes from './routes/public.js';
 import contentRoutes from './routes/content.js';
 import adminRoutes from './routes/admin.js';
 import dutyRoutes from './routes/duty.js';
+import aiRoutes from './routes/ai.js';
 import { loadDb } from './store.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -17,7 +18,7 @@ const app = express();
 const PORT = Number(process.env.PORT || 3000);
 
 app.disable('x-powered-by');
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 app.get('/api/health', (req, res) => res.json({ ok: true, time: new Date().toISOString() }));
@@ -25,6 +26,7 @@ app.use('/api', publicRoutes);
 app.use('/api', contentRoutes);
 app.use('/api', adminRoutes);
 app.use('/api', dutyRoutes);
+app.use('/api', aiRoutes);
 
 if (fs.existsSync(DIST_DIR)) {
   app.use(express.static(DIST_DIR, { index: false }));

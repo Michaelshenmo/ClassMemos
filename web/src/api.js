@@ -58,6 +58,8 @@ export const api = {
   logout: () => request('/api/auth/logout', { method: 'POST' }),
   me: () => request('/api/auth/me'),
   changePassword: (payload) => request('/api/auth/password', { method: 'POST', body: payload }),
+  aiStatus: () => request('/api/ai/status'),
+  aiOcrMemo: (payload) => request('/api/ai/ocr-memo', { method: 'POST', body: payload }),
 
   classes: () => request('/api/classes'),
   getMemo: (classId) => request(`/api/classes/${classId}/memo`),
@@ -87,6 +89,7 @@ export const api = {
   saveSettings: (payload) => request('/api/admin/settings', { method: 'PUT', body: payload }),
   saveLoginSettings: (payload) =>
     request('/api/admin/login-settings', { method: 'PUT', body: payload }),
+  saveAiSettings: (payload) => request('/api/admin/ai-settings', { method: 'PUT', body: payload }),
   createClass: (payload) => request('/api/admin/classes', { method: 'POST', body: payload }),
   updateClass: (id, payload) => request(`/api/admin/classes/${id}`, { method: 'PUT', body: payload }),
   deleteClass: (id) => request(`/api/admin/classes/${id}`, { method: 'DELETE' }),

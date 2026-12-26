@@ -43,6 +43,12 @@ export const PERMISSION_GROUPS = [
     ]
   },
   {
+    name: 'AI',
+    items: [
+      { key: 'ai.use', label: '允许使用 AI 功能' }
+    ]
+  },
+  {
     name: '管理后台',
     items: [
       { key: 'admin.view_class_users', label: '允许查看本班用户列表' },
@@ -52,6 +58,7 @@ export const PERMISSION_GROUPS = [
       { key: 'admin.edit_groups_of_all', label: '允许编辑全部用户所属用户组', need: 'admin.edit_all_users', dangerous: true },
       { key: 'admin.view_classes', label: '允许查看班级列表' },
       { key: 'admin.edit_classes', label: '允许编辑班级列表', need: 'admin.view_classes', dangerous: true },
+      { key: 'admin.edit_ai_settings', label: '允许修改 AI 设置', dangerous: true },
       { key: 'admin.edit_settings', label: '允许修改系统设置', dangerous: true }
     ]
   }
@@ -142,8 +149,23 @@ export function assignableClassIds(db, actor) {
 /** Editable per-group attributes (not permissions). */
 export const DEFAULT_GROUP_ATTRIBUTES = {
   hideFromDutyRoster: false,
-  requirePasswordForDeviceLogin: false
+  requirePasswordForDeviceLogin: false,
+  weeklyAiCredits: 0
 };
+
+export const DEFAULT_ADMIN_GROUP_ATTRIBUTES = {
+  ...DEFAULT_GROUP_ATTRIBUTES,
+  weeklyAiCredits: -1
+};
+
+/** Weekly AI quota: -1 means unlimited, otherwise a non-negative integer. */
+export function normalizeWeeklyAiCredits(value, fallback = 0) {
+  if (value === undefined || value === null || value === '') return fallback;
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  const int = Math.trunc(num);
+  return int < -1 ? -1 : int;
+}
 
 export function groupAttributes(db, user) {
   if (!user) return { ...DEFAULT_GROUP_ATTRIBUTES };
@@ -151,9 +173,11 @@ export function groupAttributes(db, user) {
     ? (db.groups || []).find((g) => g.key === 'admin') || null
     : groupOf(db, user);
   const attrs = (group && group.attributes) || {};
+  const fallback = user.isRoot || group?.key === 'admin' ? -1 : 0;
   return {
     hideFromDutyRoster: attrs.hideFromDutyRoster === true,
-    requirePasswordForDeviceLogin: attrs.requirePasswordForDeviceLogin === true
+    requirePasswordForDeviceLogin: attrs.requirePasswordForDeviceLogin === true,
+    weeklyAiCredits: normalizeWeeklyAiCredits(attrs.weeklyAiCredits, fallback)
   };
 }
 
@@ -186,6 +210,7 @@ export function canAccessAdmin(perms) {
     perms.has('admin.view_class_users') ||
     perms.has('admin.view_classes') ||
     perms.has('admin.edit_settings') ||
+    perms.has('admin.edit_ai_settings') ||
     perms.has('admin.edit_groups_of_all')
   );
 }

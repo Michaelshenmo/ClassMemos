@@ -87,7 +87,7 @@ const state = {
   classes: [],
   currentClassId: localStorage.getItem('std_class') || null,
   view: 'today',
-  settings: { siteName: 'ClassMemos', subtitle: '每日作业与班级公告', blurType: 'solid' },
+  settings: { siteName: 'ClassMemos', subtitle: '每日作业与班级公告', blurType: 'solid', aiEnabled: false },
   today: null,
   editingToday: false,
   history: { items: [], page: 1, pageSize: 20, total: 0, from: '', to: '', expanded: new Set(), editingId: null },
@@ -131,6 +131,13 @@ const state = {
 
 function can(permission) {
   return state.perms instanceof Set && state.perms.has(permission);
+}
+
+function formatCredits(value) {
+  if (value === -1 || value === null || value === undefined) return '无限制';
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return '0';
+  return num.toFixed(6).replace(/\.?0+$/, '');
 }
 
 function currentClass() {
@@ -773,6 +780,14 @@ function openProfileDialog() {
         h('span', { class: 'profile-role' }, iconEl({ text: me.group?.icon || 'person' }), me.group?.name || '未分组')
       ),
       infoRow('所在班级', classNodes.length ? h('div', { class: 'profile-classes' }, classNodes) : '未分配'),
+      infoRow(
+        'AI 剩余额度',
+        me.ai
+          ? me.ai.unlimited
+            ? `无限制（本周已用 ${formatCredits(me.ai.usedCredits)} credits）`
+            : `${formatCredits(me.ai.remainingCredits)} credits`
+          : '0 credits'
+      ),
       infoRow('设备 SN', me.deviceSn || '—'),
       infoRow('设备 MAC', formatMac(me.deviceMac) || '—'),
       infoRow('创建时间', formatDate(me.createdAt)),
@@ -859,6 +874,7 @@ const NAV_MENU = [
       { key: 'manage', sub: 'groups', label: '用户组管理', icon: 'workspaces', perm: 'admin.edit_groups_of_all' },
       { key: 'manage', sub: 'classes', label: '班级管理', icon: 'school', perm: 'admin.view_classes' },
       { key: 'manage', sub: 'login', label: '登录设置', icon: 'login', perm: 'admin.edit_settings' },
+      { key: 'manage', sub: 'ai', label: 'AI设置', icon: 'smart_toy', perm: 'admin.edit_ai_settings' },
       { key: 'manage', sub: 'settings', label: '系统设置', icon: 'settings', perm: 'admin.edit_settings' }
     ]
   }
@@ -869,6 +885,7 @@ function canAccessAdminMenu() {
     can('admin.view_class_users') ||
     can('admin.view_classes') ||
     can('admin.edit_settings') ||
+    can('admin.edit_ai_settings') ||
     can('admin.edit_groups_of_all')
   );
 }
@@ -1462,6 +1479,496 @@ async function deleteMemoItem(item) {
   }
 }
 
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('读取图片失败'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function loadImageElement(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('无法加载图片'));
+    img.src = src;
+  });
+}
+
+async function prepareAiImage(file) {
+  if (!file || !String(file.type || '').startsWith('image/')) {
+    throw new Error('请选择图片文件');
+  }
+  if (file.size > 20 * 1024 * 1024) {
+    throw new Error('图片不能超过 20MB');
+  }
+  const dataUrl = await readFileAsDataUrl(file);
+  const img = await loadImageElement(dataUrl);
+  const sourceWidth = img.naturalWidth || img.width;
+  const sourceHeight = img.naturalHeight || img.height;
+  const maxDim = 1600;
+  const scale = Math.min(1, maxDim / Math.max(sourceWidth, sourceHeight, 1));
+  const width = Math.max(1, Math.round(sourceWidth * scale));
+  const height = Math.max(1, Math.round(sourceHeight * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return dataUrl;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, width, height);
+  ctx.drawImage(img, 0, 0, width, height);
+  try {
+    return canvas.toDataURL('image/jpeg', 0.85);
+  } catch {
+    return dataUrl;
+  }
+}
+
+function aiCreditsText(ai) {
+  if (!ai) return '本周已消耗 0 credits · 剩余：0 credits';
+  const used = formatCredits(ai.usedCredits);
+  if (ai.unlimited) {
+    return `本周已消耗 ${used} credits · 剩余：无限制`;
+  }
+  return `本周已消耗 ${used} credits · 剩余：${formatCredits(ai.remainingCredits)} credits（每周额度 ${formatCredits(ai.quota)}）`;
+}
+
+function renderAiHighlightedText(text, corrections) {
+  const wrap = h('span', {});
+  const source = String(text || '');
+  if (!source) return wrap;
+  const list = Array.isArray(corrections)
+    ? [...corrections]
+        .filter((c) => c && c.corrected)
+        .sort((a, b) => String(b.corrected).length - String(a.corrected).length)
+    : [];
+  if (!list.length) {
+    wrap.append(document.createTextNode(source));
+    return wrap;
+  }
+  let parts = [{ text: source, mark: null }];
+  for (const correction of list) {
+    const target = String(correction.corrected);
+    if (!target) continue;
+    const next = [];
+    for (const part of parts) {
+      if (part.mark) {
+        next.push(part);
+        continue;
+      }
+      let cursor = 0;
+      while (cursor <= part.text.length) {
+        const idx = part.text.indexOf(target, cursor);
+        if (idx === -1) {
+          next.push({ text: part.text.slice(cursor), mark: null });
+          break;
+        }
+        if (idx > cursor) next.push({ text: part.text.slice(cursor, idx), mark: null });
+        next.push({ text: target, mark: correction });
+        cursor = idx + target.length;
+      }
+    }
+    parts = next;
+  }
+  for (const part of parts) {
+    if (!part.text) continue;
+    if (part.mark) {
+      const tip = `原文：${part.mark.original}${part.mark.reason ? `（${part.mark.reason}）` : ''}`;
+      wrap.append(h('mark', { class: 'ai-correction', title: tip, text: part.text }));
+    } else {
+      wrap.append(document.createTextNode(part.text));
+    }
+  }
+  return wrap;
+}
+
+function openAiOcrDialog() {
+  const cls = currentClass();
+  if (!cls) return;
+
+  let aiState = state.me?.ai || {
+    enabled: false,
+    allowed: false,
+    unlimited: false,
+    quota: 0,
+    usedCredits: 0,
+    remainingCredits: 0
+  };
+  let selectedImage = null;
+  let step = 'upload';
+  let processing = false;
+  let closed = false;
+  let lastResult = null;
+  let lastUsage = null;
+  let lastError = '';
+
+  const headline = h('div', { slot: 'headline', text: 'AI 智能录入 · 选择图片' });
+  const content = h('div', { slot: 'content', class: 'dialog-form ai-ocr-dialog' });
+  const actions = h('div', { slot: 'actions' });
+  const fileInput = h('input', {
+    type: 'file',
+    accept: 'image/*',
+    capture: 'environment',
+    style: { display: 'none' }
+  });
+  document.body.append(fileInput);
+
+  const dlg = h('md-dialog', {}, headline, content, actions);
+  document.body.append(dlg);
+  dlg.addEventListener('closed', () => {
+    closed = true;
+    fileInput.remove();
+    dlg.remove();
+  });
+
+  const canUseAi = () => aiState.unlimited || aiState.remainingCredits > 0;
+
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files && fileInput.files[0];
+    fileInput.value = '';
+    if (!file) return;
+    try {
+      selectedImage = await prepareAiImage(file);
+      step = 'preview';
+      renderPreview();
+    } catch (err) {
+      toast(err.message || '读取图片失败', true);
+    }
+  });
+
+  function renderUpload() {
+    headline.textContent = 'AI 智能录入 · 选择图片';
+    content.replaceChildren(
+      h('p', { class: 'muted', text: '选择或拍摄一张备忘录图片，确认图片后再开始 AI 识别。' }),
+      h('p', { class: 'ai-credits-line', text: aiCreditsText(aiState) }),
+      h(
+        'div',
+        { class: 'ai-upload-box' },
+        h('md-filled-tonal-button', { '@click': () => fileInput.click() }, iconEl({ slot: 'icon', text: 'photo_camera' }), '选择 / 拍照')
+      )
+    );
+    actions.replaceChildren(
+      h('md-text-button', { '@click': () => dlg.close('cancel') }, '取消'),
+      h(
+        'md-filled-button',
+        { '@click': () => fileInput.click() },
+        iconEl({ slot: 'icon', text: 'photo_camera' }),
+        '选择图片'
+      )
+    );
+  }
+
+  function renderPreview() {
+    step = 'preview';
+    headline.textContent = 'AI 智能录入 · 确认图片';
+    const allowed = canUseAi();
+    const nodes = [
+      h('div', { class: 'ai-ocr-preview' }, h('img', { src: selectedImage, alt: '待识别备忘录图片' })),
+      h('p', { class: 'ai-credits-line', text: aiCreditsText(aiState) }),
+      h('p', { class: 'muted', text: '确认后将开始 AI 识别，并立即扣除本次调用消耗的 credits。' })
+    ];
+    if (!allowed) {
+      nodes.push(h('p', { class: 'error-text', text: '本周 AI 使用额度已用完或为 0，无法开始识别。' }));
+    }
+    content.replaceChildren(...nodes);
+    actions.replaceChildren(
+      h('md-text-button', { '@click': () => dlg.close('cancel') }, '取消'),
+      h('md-outlined-button', { '@click': () => fileInput.click() }, '重新选择'),
+      h(
+        'md-filled-button',
+        { disabled: !allowed || processing, '@click': () => void runOcr() },
+        iconEl({ slot: 'icon', text: 'smart_toy' }),
+        '开始识别'
+      )
+    );
+  }
+
+  function renderProcessing() {
+    headline.textContent = 'AI 智能录入 · 识别中';
+    content.replaceChildren(
+      h(
+        'div',
+        { class: 'device-login-loading' },
+        h('md-circular-progress', { indeterminate: true, 'aria-label': 'AI 识别中' }),
+        'AI 正在识别图片中的备忘录，请稍候…'
+      ),
+      h('p', { class: 'ai-credits-line', text: aiCreditsText(aiState) })
+    );
+    actions.replaceChildren();
+  }
+
+  function renderError() {
+    step = 'error';
+    headline.textContent = 'AI 智能录入 · 识别失败';
+    const usageText = lastUsage
+      ? `本次已消耗 ${formatCredits(lastUsage.credits)} credits · `
+      : '';
+    content.replaceChildren(
+      ...(selectedImage
+        ? [h('div', { class: 'ai-ocr-preview ai-ocr-preview-small' }, h('img', { src: selectedImage, alt: '待识别备忘录图片' }))]
+        : []),
+      h('p', { class: 'error-text', text: lastError || 'AI 识别失败，请稍后重试' }),
+      h('p', { class: 'ai-credits-line', text: `${usageText}${aiCreditsText(aiState)}` })
+    );
+    actions.replaceChildren(
+      h('md-text-button', { '@click': () => dlg.close('cancel') }, '取消'),
+      h('md-outlined-button', { '@click': () => fileInput.click() }, '重新选择'),
+      h(
+        'md-filled-button',
+        { disabled: !canUseAi(), '@click': () => renderPreview() },
+        iconEl({ slot: 'icon', text: 'refresh' }),
+        '返回重试'
+      )
+    );
+  }
+
+  function renderResult() {
+    step = 'result';
+    headline.textContent = 'AI 智能录入 · 确认更改';
+    const result = lastResult || { items: [], note: '', corrections: [] };
+    const corrections = result.corrections || [];
+    const currentMemo = state.today?.memo || null;
+    const currentItems = currentMemo?.items || [];
+    const currentNote = currentMemo?.note || '';
+
+    const currentBySubject = new Map();
+    for (const item of currentItems) {
+      const key = String(item.subject || '').trim().toLowerCase();
+      if (key && !currentBySubject.has(key)) currentBySubject.set(key, item);
+    }
+    const proposedKeys = new Set();
+    const proposedNodes = result.items.map((item) => {
+      const subject = String(item.subject || '').trim();
+      const content = String(item.content || '').trim();
+      const key = subject.toLowerCase();
+      if (key) proposedKeys.add(key);
+      const existing = key ? currentBySubject.get(key) : null;
+      let badge = '新增';
+      let badgeClass = 'ai-change-new';
+      if (existing) {
+        if (String(existing.content || '').trim() === content) {
+          badge = '未变化';
+          badgeClass = 'ai-change-same';
+        } else {
+          badge = '修改';
+          badgeClass = 'ai-change-mod';
+        }
+      }
+      return h(
+        'div',
+        { class: 'ai-proposal-item' },
+        h(
+          'div',
+          { class: 'ai-proposal-head' },
+          h(
+            'span',
+            { class: 'ai-proposal-subject' },
+            renderAiHighlightedText(subject || '未分类', corrections)
+          ),
+          h('span', { class: `ai-change-badge ${badgeClass}`, text: badge })
+        ),
+        h(
+          'p',
+          { class: 'ai-proposal-content' },
+          renderAiHighlightedText(content || '（空）', corrections)
+        ),
+        existing && String(existing.content || '').trim() !== content
+          ? h('p', { class: 'ai-old-note', text: `原内容：${String(existing.content || '').trim()}` })
+          : null
+      );
+    });
+
+    const removedItems = currentItems.filter((item) => {
+      const key = String(item.subject || '').trim().toLowerCase();
+      return !key || !proposedKeys.has(key);
+    });
+
+    const note = String(result.note || '').trim();
+    let noteBadge = '未变化';
+    let noteBadgeClass = 'ai-change-same';
+    if (note !== currentNote) {
+      if (!note && currentNote) {
+        noteBadge = '将清空';
+        noteBadgeClass = 'ai-change-remove';
+      } else if (note && !currentNote) {
+        noteBadge = '新增';
+        noteBadgeClass = 'ai-change-new';
+      } else {
+        noteBadge = '修改';
+        noteBadgeClass = 'ai-change-mod';
+      }
+    }
+
+    const nodes = [
+      h(
+        'div',
+        { class: 'ai-warning' },
+        iconEl({ text: 'warning' }),
+        h('span', { text: 'AI 可能会出错，请务必仔细核对' })
+      ),
+      h('p', {
+        class: 'muted',
+        text:
+          currentMemo && (currentItems.length || currentNote)
+            ? '确认后将用识别结果替换今日备忘录的现有内容：'
+            : '确认后将把以下内容写入今日备忘录：'
+      }),
+      h(
+        'div',
+        { class: 'ai-proposal-list' },
+        ...(proposedNodes.length
+          ? proposedNodes
+          : [h('p', { class: 'muted', text: '未识别到科目条目' })])
+      ),
+      note || currentNote
+        ? h(
+            'div',
+            { class: 'ai-proposal-item ai-proposal-note' },
+            h(
+              'div',
+              { class: 'ai-proposal-head' },
+              h('span', { class: 'ai-proposal-subject', text: '备注' }),
+              h('span', { class: `ai-change-badge ${noteBadgeClass}`, text: noteBadge })
+            ),
+            note
+              ? h('p', { class: 'ai-proposal-content' }, renderAiHighlightedText(note, corrections))
+              : h('p', { class: 'ai-proposal-content muted', text: '（将被清空）' }),
+            currentNote && note !== currentNote
+              ? h('p', { class: 'ai-old-note', text: `原备注：${currentNote}` })
+              : null
+          )
+        : null,
+      removedItems.length
+        ? h(
+            'div',
+            { class: 'ai-removed-list' },
+            h('h4', { text: '以下现有条目将被移除' }),
+            ...removedItems.map((item) =>
+              h(
+                'div',
+                { class: 'ai-removed-item' },
+                h('span', { class: 'ai-change-badge ai-change-remove', text: '移除' }),
+                h(
+                  'span',
+                  { text: `${String(item.subject || '未分类').trim()}：${String(item.content || '').trim()}` }
+                )
+              )
+            )
+          )
+        : null,
+      corrections.length
+        ? h(
+            'div',
+            { class: 'ai-corrections' },
+            h('h4', { text: 'AI 已更正以下明显错误（高亮部分）' }),
+            ...corrections.map((correction) =>
+              h(
+                'div',
+                { class: 'ai-correction-item' },
+                h('span', { class: 'ai-correction-original', text: correction.original }),
+                h('span', { text: ' → ' }),
+                h('mark', { class: 'ai-correction', text: correction.corrected }),
+                correction.reason
+                  ? h('span', { class: 'muted', text: `（${correction.reason}）` })
+                  : null
+              )
+            )
+          )
+        : null,
+      h('p', {
+        class: 'ai-credits-line',
+        text: `${lastUsage ? `本次消耗 ${formatCredits(lastUsage.credits)} credits · ` : ''}${aiCreditsText(aiState)}`
+      })
+    ].filter(Boolean);
+    content.replaceChildren(...nodes);
+
+    const applyButton = h(
+      'md-filled-button',
+      {
+        '@click': async () => {
+          applyButton.disabled = true;
+          try {
+            await api.saveMemo(cls.id, {
+              items: result.items.map((item) => ({
+                subject: String(item.subject || '').trim(),
+                content: String(item.content || '').trim()
+              })),
+              note: String(result.note || '').trim()
+            });
+            toast('今日备忘录已更新');
+            dlg.close('ok');
+            refreshContent();
+          } catch (err) {
+            applyButton.disabled = false;
+            handleError(err);
+          }
+        }
+      },
+      iconEl({ slot: 'icon', text: 'check' }),
+      '确认应用'
+    );
+    actions.replaceChildren(
+      h('md-text-button', { '@click': () => dlg.close('cancel') }, '放弃更改'),
+      applyButton
+    );
+  }
+
+  async function runOcr() {
+    if (processing || !selectedImage) return;
+    if (!canUseAi()) {
+      toast('本周 AI 使用额度已用完', true);
+      return;
+    }
+    processing = true;
+    renderProcessing();
+    try {
+      const data = await api.aiOcrMemo({ classId: cls.id, image: selectedImage });
+      if (data.ai) {
+        aiState = data.ai;
+        if (state.me) state.me.ai = data.ai;
+      }
+      if (closed) return;
+      lastResult = data.result;
+      lastUsage = data.usage || null;
+      processing = false;
+      renderResult();
+    } catch (err) {
+      if (err?.data?.ai) {
+        aiState = err.data.ai;
+        if (state.me) state.me.ai = err.data.ai;
+      }
+      if (err?.data?.usage) lastUsage = err.data.usage;
+      if (closed) return;
+      if (err?.status === 401) {
+        dlg.close('cancel');
+        handleError(err);
+        return;
+      }
+      lastError = err?.message || 'AI 识别失败，请稍后重试';
+      processing = false;
+      renderError();
+    }
+  }
+
+  dlg.show();
+  renderUpload();
+  api.aiStatus()
+    .then((data) => {
+      if (data?.ai) {
+        aiState = data.ai;
+        if (state.me) state.me.ai = data.ai;
+        if (!processing && !closed) {
+          if (step === 'upload') renderUpload();
+          else if (step === 'preview') renderPreview();
+        }
+      }
+    })
+    .catch(() => {});
+}
+
 async function renderToday(main) {
   const cls = currentClass();
   if (!cls) {
@@ -1479,12 +1986,25 @@ async function renderToday(main) {
   state.today = data;
   const memo = data.memo;
   const canEdit = can('memo.edit_today');
+  const ai = state.me?.ai;
+  const canAiOcr = canEdit && ai?.enabled === true && ai?.allowed === true;
 
   const header = h(
     'div',
     { class: 'card-head' },
     iconEl({ text: 'today' }),
     h('h3', { text: `${cls.name} · 今日备忘录` }),
+    canAiOcr
+      ? h(
+          'md-filled-tonal-button',
+          {
+            class: 'ai-ocr-trigger',
+            '@click': () => openAiOcrDialog()
+          },
+          iconEl({ slot: 'icon', text: 'photo_camera' }),
+          '拍照上传'
+        )
+      : null,
     h('div', { class: 'spacer' }),
     canEdit
       ? h(
@@ -3178,7 +3698,11 @@ async function renderDutyCode(main) {
 
 async function renderManage(main) {
   const adminAccess =
-    can('admin.view_class_users') || can('admin.view_classes') || can('admin.edit_settings') || can('admin.edit_groups_of_all');
+    can('admin.view_class_users') ||
+    can('admin.view_classes') ||
+    can('admin.edit_settings') ||
+    can('admin.edit_ai_settings') ||
+    can('admin.edit_groups_of_all');
   if (!adminAccess) {
     main.append(emptyState('lock', '你没有权限访问管理后台。'));
     return;
@@ -3207,16 +3731,18 @@ async function renderManage(main) {
     groups: can('admin.edit_groups_of_all'),
     classes: can('admin.view_classes'),
     login: can('admin.edit_settings'),
+    ai: can('admin.edit_ai_settings'),
     settings: can('admin.edit_settings')
   };
   if (!allowed[state.manage.view]) {
-    state.manage.view = ['users', 'groups', 'classes', 'login', 'settings'].find((v) => allowed[v]) || 'users';
+    state.manage.view = ['users', 'groups', 'classes', 'login', 'ai', 'settings'].find((v) => allowed[v]) || 'users';
   }
 
   if (state.manage.view === 'users') await renderUsers(main);
   else if (state.manage.view === 'groups') await renderGroups(main);
   else if (state.manage.view === 'classes') renderClasses(main);
   else if (state.manage.view === 'login') renderLoginSettings(main);
+  else if (state.manage.view === 'ai') renderAiSettings(main);
   else renderSettings(main);
 }
 
@@ -3858,9 +4384,22 @@ function openGroupDialog(existing) {
 
   /* Attributes */
   const existingAttrs = (isEdit && existing.attributes) || {};
+  const defaultWeeklyCredits = existing?.key === 'admin' ? -1 : 0;
   const hideDutySwitch = h('md-switch', { selected: existingAttrs.hideFromDutyRoster === true });
   const requirePwSwitch = h('md-switch', {
     selected: existingAttrs.requirePasswordForDeviceLogin === true
+  });
+  const weeklyCreditsField = h('md-outlined-text-field', {
+    label: '每周 AI 使用额度',
+    type: 'number',
+    min: -1,
+    step: 1,
+    value: String(
+      existingAttrs.weeklyAiCredits === undefined || existingAttrs.weeklyAiCredits === null
+        ? defaultWeeklyCredits
+        : existingAttrs.weeklyAiCredits
+    ),
+    supportingText: '每百万 tokens = 1 credit，-1 表示无限制，默认 0'
   });
   const attributeSection = h(
     'div',
@@ -3886,6 +4425,20 @@ function openGroupDialog(existing) {
         h('div', { class: 'muted', text: '该组使用设备登录时仍需输入登录密码。' })
       ),
       requirePwSwitch
+    ),
+    h(
+      'div',
+      { class: 'login-setting-row group-attribute-row' },
+      h(
+        'div',
+        {},
+        h('div', { class: 'login-setting-label', text: '每周 AI 使用额度' }),
+        h('div', {
+          class: 'muted',
+          text: '每百万 tokens = 1 credit，-1 表示无限制，默认 0。'
+        })
+      ),
+      h('div', { class: 'group-attribute-field' }, weeklyCreditsField)
     )
   );
 
@@ -3979,13 +4532,20 @@ function openGroupDialog(existing) {
           errorText.textContent = '请输入用户组名称';
           return;
         }
+        const weeklyRaw = String(weeklyCreditsField.value ?? '').trim();
+        const weeklyNum = Number(weeklyRaw);
+        const weeklyAiCredits =
+          weeklyRaw === '' || !Number.isFinite(weeklyNum)
+            ? 0
+            : Math.max(-1, Math.trunc(weeklyNum));
         const payload = {
           name: groupName,
           icon: icon.value.trim() || 'groups',
           defaultClassIds: [...selectedClasses],
           attributes: {
             hideFromDutyRoster: Boolean(hideDutySwitch.selected),
-            requirePasswordForDeviceLogin: Boolean(requirePwSwitch.selected)
+            requirePasswordForDeviceLogin: Boolean(requirePwSwitch.selected),
+            weeklyAiCredits
           },
           permissions: [...permState]
         };
@@ -4238,6 +4798,150 @@ function renderLoginSettings(main) {
   );
 }
 
+function renderAiSettings(main) {
+  const settings = state.manage.overview?.settings || state.settings;
+  const providers = state.manage.overview?.aiProviders || [
+    { value: 'openai', label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', requiresKey: true },
+    {
+      value: 'qwen',
+      label: '通义千问（DashScope）',
+      baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+      model: 'qwen-vl-max',
+      requiresKey: true
+    },
+    {
+      value: 'zhipu',
+      label: '智谱 AI',
+      baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+      model: 'glm-4v-flash',
+      requiresKey: true
+    },
+    { value: 'custom', label: '自定义（OpenAI 兼容）', baseUrl: '', model: '', requiresKey: false }
+  ];
+  const currentProvider = () =>
+    providers.find((p) => p.value === providerSelect.value) || providers[providers.length - 1];
+
+  const enabledSwitch = h('md-switch', { selected: settings.aiEnabled === true });
+  const providerSelect = h('md-outlined-select', { class: 'field', label: '提供商' });
+  providers.forEach((p) =>
+    providerSelect.append(
+      h('md-select-option', { value: p.value }, h('div', { slot: 'headline', text: p.label }))
+    )
+  );
+  providerSelect.value = providers.some((p) => p.value === settings.aiProvider)
+    ? settings.aiProvider
+    : 'openai';
+
+  const baseUrl = h('md-outlined-text-field', {
+    class: 'field',
+    label: 'API 地址',
+    value: settings.aiBaseUrl || '',
+    supportingText: ''
+  });
+  const apiKey = h('md-outlined-text-field', {
+    class: 'field',
+    label: 'API Key',
+    type: 'password',
+    value: '',
+    supportingText: settings.aiApiKeyConfigured
+      ? '已配置，留空则保持当前 API Key 不变'
+      : '尚未配置 API Key'
+  });
+  const model = h('md-outlined-text-field', {
+    class: 'field',
+    label: '模型',
+    value: settings.aiModel || '',
+    supportingText: '用于图片识别的多模态模型，例如 gpt-4o-mini / qwen-vl-max / glm-4v-flash'
+  });
+  const timeout = h('md-outlined-text-field', {
+    class: 'field',
+    label: '请求超时（秒）',
+    type: 'number',
+    value: String(settings.aiTimeoutSeconds ?? 60),
+    supportingText: '范围 10–180 秒，默认 60'
+  });
+
+  const refreshBaseUrlHelp = () => {
+    const p = currentProvider();
+    baseUrl.supportingText = p.baseUrl
+      ? `留空使用默认地址：${p.baseUrl}${p.model ? `；默认模型：${p.model}` : ''}`
+      : '请输入 OpenAI 兼容的 API 地址（通常以 /v1 结尾）';
+  };
+  providerSelect.addEventListener('change', refreshBaseUrlHelp);
+  refreshBaseUrlHelp();
+
+  const save = h(
+    'md-filled-button',
+    {
+      '@click': async () => {
+        save.disabled = true;
+        try {
+          const data = await api.saveAiSettings({
+            enabled: Boolean(enabledSwitch.selected),
+            provider: providerSelect.value,
+            baseUrl: baseUrl.value.trim(),
+            apiKey: apiKey.value.trim(),
+            model: model.value.trim(),
+            timeoutSeconds: Number(timeout.value)
+          });
+          state.settings = { ...state.settings, ...data.settings };
+          if (state.manage.overview) {
+            state.manage.overview.settings = {
+              ...(state.manage.overview.settings || {}),
+              ...data.settings
+            };
+          }
+          const me = await api.me();
+          if (me && me.authenticated) applyMe(me);
+          toast('AI 设置已保存');
+          refreshContent();
+        } catch (err) {
+          handleError(err);
+          save.disabled = false;
+        }
+      }
+    },
+    iconEl({ slot: 'icon', text: 'save' }),
+    '保存设置'
+  );
+
+  main.append(
+    h(
+      'section',
+      { class: 'card' },
+      h('div', { class: 'card-head' }, iconEl({ text: 'smart_toy' }), h('h3', { text: 'AI 设置' })),
+      h(
+        'div',
+        { class: 'login-settings' },
+        h(
+          'div',
+          { class: 'login-setting-row' },
+          h(
+            'div',
+            {},
+            h('div', { class: 'login-setting-label', text: '启用 AI 功能' }),
+            h('div', {
+              class: 'muted',
+              text: '开启后，拥有 AI 使用权限且每周额度充足的用户可以使用 AI 功能。'
+            })
+          ),
+          enabledSwitch
+        )
+      ),
+      h('div', { style: { marginTop: '16px' } }, providerSelect),
+      baseUrl,
+      apiKey,
+      model,
+      timeout,
+      h('p', {
+        class: 'muted',
+        text: '每百万 tokens = 1 credit。每周 AI 使用额度请在「用户组管理 → 属性」中配置，-1 表示无限制。'
+      }),
+      h('div', { class: 'actions', style: { marginTop: '16px' } }, save)
+    )
+  );
+}
+
 function renderSettings(main) {
   const settings = state.manage.overview?.settings || state.settings;
   const siteName = h('md-outlined-text-field', { class: 'field', label: '网站名称', value: settings.siteName || '' });
@@ -4433,6 +5137,7 @@ async function refreshContent({ loading = false } = {}) {
 
 function applyMe(me) {
   state.me = me.user;
+  if (state.me) state.me.ai = me.ai || null;
   state.perms = new Set(me.permissions || []);
   state.isRoot = Boolean(me.isRoot || me.user?.isRoot);
   state.classes = me.classes || [];
@@ -4448,6 +5153,7 @@ function normalizeView() {
       can('admin.view_class_users') ||
       can('admin.view_classes') ||
       can('admin.edit_settings') ||
+      can('admin.edit_ai_settings') ||
       can('admin.edit_groups_of_all')
   };
   if (!allowed[state.view]) {

@@ -24,8 +24,10 @@ import {
   resolvePermissions,
   effectiveClassIds,
   assignableClassIds,
-  canAccessAdmin
+  canAccessAdmin,
+  normalizeWeeklyAiCredits
 } from '../permissions.js';
+import { AI_PROVIDERS, publicAdminSettings } from '../ai.js';
 
 const router = express.Router();
 
@@ -67,12 +69,17 @@ function canEditTarget(db, actor, perms, target) {
 function serializeGroup(db, group) {
   let memberCount = db.users.filter((u) => u.groupId === group.id).length;
   if (group.key === 'admin' && db.users.some((u) => u.isRoot)) memberCount += 1;
+  const fallbackCredits = group.key === 'admin' ? -1 : 0;
   return {
     id: group.id,
     name: group.name,
     icon: group.icon || 'groups',
     defaultClassIds: Array.isArray(group.defaultClassIds) ? group.defaultClassIds : [],
-    attributes: { ...DEFAULT_GROUP_ATTRIBUTES, ...(group.attributes || {}) },
+    attributes: {
+      ...DEFAULT_GROUP_ATTRIBUTES,
+      ...(group.attributes || {}),
+      weeklyAiCredits: normalizeWeeklyAiCredits(group.attributes?.weeklyAiCredits, fallbackCredits)
+    },
     permissions: group.locked ? [...ALL_PERMISSION_KEYS] : sanitizePermissions(group.permissions),
     builtin: Boolean(group.builtin),
     locked: Boolean(group.locked),
@@ -83,12 +90,17 @@ function serializeGroup(db, group) {
   };
 }
 
-function normalizeGroupAttributes(raw) {
+function normalizeGroupAttributes(raw, weeklyFallback = 0) {
   const attrs = raw || {};
   return {
     hideFromDutyRoster: attrs.hideFromDutyRoster === true,
-    requirePasswordForDeviceLogin: attrs.requirePasswordForDeviceLogin === true
+    requirePasswordForDeviceLogin: attrs.requirePasswordForDeviceLogin === true,
+    weeklyAiCredits: normalizeWeeklyAiCredits(attrs.weeklyAiCredits, weeklyFallback)
   };
+}
+
+function aiProviderOptions() {
+  return Object.entries(AI_PROVIDERS).map(([value, info]) => ({ value, ...info }));
 }
 
 function validClassIds(db, raw) {
@@ -150,7 +162,8 @@ router.get('/admin/overview', requireAuth, (req, res) => {
     : db.classes.filter((c) => effectiveClassIds(db, req.user).includes(c.id));
 
   res.json({
-    settings: db.settings,
+    settings: publicAdminSettings(db.settings),
+    aiProviders: aiProviderOptions(),
     classes: classes.map((cls) => serializeClass(cls, db)),
     assignableClassIds: assignableClassIds(db, req.user),
     groups: perms.has('admin.view_class_users') || perms.has('admin.edit_groups_of_all')
@@ -195,7 +208,50 @@ router.put('/admin/settings', requireAuth, (req, res) => {
   };
   db.lastArchiveDate = dateKeyAt(nextTimezone);
   saveDb(db);
-  res.json({ ok: true, settings: db.settings });
+  res.json({ ok: true, settings: publicAdminSettings(db.settings) });
+});
+
+router.put('/admin/ai-settings', requireAuth, (req, res) => {
+  const db = loadDb();
+  const perms = permsOf(db, req);
+  if (!perms.has('admin.edit_ai_settings')) {
+    res.status(403).json({ error: '无权修改 AI 设置' });
+    return;
+  }
+  const body = req.body || {};
+  const next = { ...db.settings };
+  if (body.enabled !== undefined) next.aiEnabled = body.enabled === true;
+  if (body.provider !== undefined) {
+    const provider = String(body.provider || '');
+    next.aiProvider = Object.prototype.hasOwnProperty.call(AI_PROVIDERS, provider)
+      ? provider
+      : 'custom';
+  }
+  if (body.baseUrl !== undefined) {
+    const baseUrl = String(body.baseUrl || '').trim();
+    if (baseUrl && !/^https?:\/\//i.test(baseUrl)) {
+      res.status(400).json({ error: 'API 地址必须以 http:// 或 https:// 开头' });
+      return;
+    }
+    next.aiBaseUrl = baseUrl.slice(0, 500);
+  }
+  if (body.model !== undefined) next.aiModel = String(body.model || '').trim().slice(0, 200);
+  if (body.timeoutSeconds !== undefined) {
+    const timeout = Number(body.timeoutSeconds);
+    next.aiTimeoutSeconds = Math.min(
+      180,
+      Math.max(10, Math.trunc(Number.isFinite(timeout) ? timeout : 60))
+    );
+  }
+  if (body.clearApiKey === true) {
+    next.aiApiKey = '';
+  } else if (body.apiKey !== undefined) {
+    const key = String(body.apiKey || '').trim();
+    if (key) next.aiApiKey = key.slice(0, 2000);
+  }
+  db.settings = next;
+  saveDb(db);
+  res.json({ ok: true, settings: publicAdminSettings(db.settings) });
 });
 
 router.put('/admin/login-settings', requireAuth, (req, res) => {
@@ -429,7 +485,13 @@ router.put('/admin/groups/:id', requireAuth, (req, res) => {
   }
   if (body.icon !== undefined) group.icon = String(body.icon).trim() || group.icon;
   if (body.defaultClassIds !== undefined) group.defaultClassIds = validClassIds(db, body.defaultClassIds);
-  if (body.attributes !== undefined) group.attributes = normalizeGroupAttributes(body.attributes);
+  if (body.attributes !== undefined) {
+    const fallback = normalizeWeeklyAiCredits(
+      group.attributes?.weeklyAiCredits,
+      group.key === 'admin' ? -1 : 0
+    );
+    group.attributes = normalizeGroupAttributes(body.attributes, fallback);
+  }
   if (group.locked) {
     group.permissions = [...ALL_PERMISSION_KEYS];
   } else if (body.permissions !== undefined) {

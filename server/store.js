@@ -2,7 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { ALL_PERMISSION_KEYS, DEFAULT_USER_PERMISSIONS, DEFAULT_GROUP_ATTRIBUTES } from './permissions.js';
+import {
+  ALL_PERMISSION_KEYS,
+  DEFAULT_USER_PERMISSIONS,
+  DEFAULT_GROUP_ATTRIBUTES,
+  DEFAULT_ADMIN_GROUP_ATTRIBUTES
+} from './permissions.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -61,6 +66,22 @@ export function dateKey(date = new Date()) {
   return dateKeyAt(configuredOffset, date);
 }
 
+/** Monday-based week key in the configured system timezone. */
+export function weekKeyAt(offsetMinutes, date = new Date()) {
+  const shifted = new Date(date.getTime() + offsetMinutes * 60000);
+  const day = shifted.getUTCDay();
+  const daysSinceMonday = (day + 6) % 7;
+  shifted.setUTCDate(shifted.getUTCDate() - daysSinceMonday);
+  const y = shifted.getUTCFullYear();
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(shifted.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function weekKey(date = new Date()) {
+  return weekKeyAt(configuredOffset, date);
+}
+
 function defaultDb() {
   return {
     setupComplete: false,
@@ -69,6 +90,12 @@ function defaultDb() {
       siteName: 'ClassMemos',
       subtitle: '每日作业与班级公告',
       blurType: 'solid',
+      aiEnabled: false,
+      aiProvider: 'openai',
+      aiBaseUrl: '',
+      aiApiKey: '',
+      aiModel: '',
+      aiTimeoutSeconds: 60,
       timezoneOffset: 480,
       defaultGroupId: null,
       allowPasswordLogin: true,
@@ -87,6 +114,7 @@ function defaultDb() {
     dutyRosters: [],
     dutyAttendance: [],
     dutySettings: [],
+    aiUsage: [],
     lastArchiveDate: null,
     createdAt: new Date().toISOString()
   };
@@ -156,7 +184,8 @@ export function loadDb() {
     dutyAssignments: Array.isArray(parsed.dutyAssignments) ? parsed.dutyAssignments : [],
     dutyRosters: Array.isArray(parsed.dutyRosters) ? parsed.dutyRosters : [],
     dutyAttendance: Array.isArray(parsed.dutyAttendance) ? parsed.dutyAttendance : [],
-    dutySettings: Array.isArray(parsed.dutySettings) ? parsed.dutySettings : []
+    dutySettings: Array.isArray(parsed.dutySettings) ? parsed.dutySettings : [],
+    aiUsage: Array.isArray(parsed.aiUsage) ? parsed.aiUsage : []
   };
 
   configuredOffset = normalizeOffset(db.settings.timezoneOffset);
@@ -175,8 +204,19 @@ function migrateLegacyRoles(db) {
   // Group attributes: migrate the old "hide from duty roster" permission and
   // ensure every group has a complete attribute object.
   for (const group of db.groups) {
+    const rawAttrs = group.attributes || {};
+    const hadWeeklyCredits = Object.prototype.hasOwnProperty.call(rawAttrs, 'weeklyAiCredits');
     const before = JSON.stringify(group.attributes || null);
-    group.attributes = { ...DEFAULT_GROUP_ATTRIBUTES, ...(group.attributes || {}) };
+    const isAdminGroup = group.key === 'admin' || group.name === '管理员';
+    group.attributes = {
+      ...DEFAULT_GROUP_ATTRIBUTES,
+      ...rawAttrs,
+      weeklyAiCredits: hadWeeklyCredits
+        ? rawAttrs.weeklyAiCredits
+        : isAdminGroup
+          ? -1
+          : 0
+    };
     if (Array.isArray(group.permissions) && group.permissions.includes('duty.hide_from_roster')) {
       group.attributes.hideFromDutyRoster = true;
       group.permissions = group.permissions.filter((k) => k !== 'duty.hide_from_roster');
@@ -220,7 +260,7 @@ function migrateLegacyRoles(db) {
       icon: 'admin_panel_settings',
       defaultClassIds: [],
       permissions: [...ALL_PERMISSION_KEYS],
-      attributes: { ...DEFAULT_GROUP_ATTRIBUTES },
+      attributes: { ...DEFAULT_ADMIN_GROUP_ATTRIBUTES },
       builtin: true,
       locked: true,
       key: 'admin',
@@ -358,6 +398,7 @@ export function publicSettings(settings) {
     siteName: settings.siteName,
     subtitle: settings.subtitle,
     blurType: normalizeBlurType(settings.blurType, settings.advancedAcrylic === true),
+    aiEnabled: settings.aiEnabled === true,
     timezoneOffset: normalizeOffset(settings.timezoneOffset),
     allowPasswordLogin: settings.allowPasswordLogin !== false,
     allowDeviceLogin: settings.allowDeviceLogin !== false,

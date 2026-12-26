@@ -25,6 +25,7 @@ import {
   groupInfo,
   groupAttributes
 } from '../permissions.js';
+import { getAiStatus } from '../ai.js';
 
 const router = express.Router();
 
@@ -311,7 +312,8 @@ router.get('/auth/me', (req, res) => {
     classes: accessibleClasses(db, user),
     permissions: [...resolvePermissions(db, user)],
     isRoot: Boolean(user.isRoot),
-    group: groupInfo(db, user)
+    group: groupInfo(db, user),
+    ai: getAiStatus(db, user)
   });
 });
 
