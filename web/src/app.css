@@ -74,6 +74,10 @@ md-text-button {
 
 md-icon-button {
   --md-icon-button-state-layer-shape: 12px;
+  --md-icon-button-hover-state-layer-opacity: 0.08;
+  --md-icon-button-pressed-state-layer-opacity: 0.08;
+  --md-icon-button-selected-hover-state-layer-opacity: 0.08;
+  --md-icon-button-selected-pressed-state-layer-opacity: 0.08;
 }
 
 /* The custom pointer-origin ripple replaces Material's built-in press ripple. */
