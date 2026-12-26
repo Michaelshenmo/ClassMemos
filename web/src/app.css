@@ -2432,8 +2432,8 @@ md-icon-button .mi-svg {
      #97d9e1 -> hsl(186 55%), secondary saturation = 55 * 0.35 = 19%
      #d9afd9 -> hsl(300 36%), secondary saturation = 36 * 0.35 = 12%
      Light uses secondary-container tone 90; dark uses tone 25. */
-  --app-ai-gradient-start: hsl(186 19% 90% / 0.85);
-  --app-ai-gradient-end: hsl(300 12% 90% / 0.85);
+  --app-ai-gradient-start: hsl(186 19% 90%);
+  --app-ai-gradient-end: hsl(300 12% 90%);
   border-radius: 12px;
   background: linear-gradient(
     135deg,
@@ -2441,19 +2441,18 @@ md-icon-button .mi-svg {
     var(--app-ai-gradient-end) 100%
   );
   color: var(--md-sys-color-on-secondary-container);
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--md-sys-color-shadow) 12%, transparent);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .ai-gradient-button {
-    --app-ai-gradient-start: hsl(186 19% 25% / 0.85);
-    --app-ai-gradient-end: hsl(300 12% 25% / 0.85);
+    --app-ai-gradient-start: hsl(186 19% 25%);
+    --app-ai-gradient-end: hsl(300 12% 25%);
   }
 }
 
 :root[data-theme='dark'] .ai-gradient-button {
-  --app-ai-gradient-start: hsl(186 19% 25% / 0.85);
-  --app-ai-gradient-end: hsl(300 12% 25% / 0.85);
+  --app-ai-gradient-start: hsl(186 19% 25%);
+  --app-ai-gradient-end: hsl(300 12% 25%);
 }
 
 /* Match the 24px icon metrics used by the neighboring Material buttons so the
