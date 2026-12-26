@@ -5636,6 +5636,32 @@ function rippleColorFor(host) {
   return themed || style.color || 'currentColor';
 }
 
+function syncOverlayRipple(ripple) {
+  if (!ripple || !ripple.isConnected) return;
+  const host = ripple._sourceButton;
+  const container = ripple._overlayContainer;
+  if (!host || !host.isConnected || !container || !container.isConnected) {
+    removeRipple(ripple);
+    return;
+  }
+  const rect = host.getBoundingClientRect();
+  const style = getComputedStyle(host);
+  if (
+    rect.width <= 0 ||
+    rect.height <= 0 ||
+    style.display === 'none' ||
+    style.visibility === 'hidden'
+  ) {
+    removeRipple(ripple);
+    return;
+  }
+  container.style.left = `${rect.left}px`;
+  container.style.top = `${rect.top}px`;
+  container.style.width = `${rect.width}px`;
+  container.style.height = `${rect.height}px`;
+  requestAnimationFrame(() => syncOverlayRipple(ripple));
+}
+
 function createOverlayRipple(host, event) {
   const rect = host.getBoundingClientRect();
   const container = document.createElement('span');
@@ -5646,10 +5672,15 @@ function createOverlayRipple(host, event) {
   container.style.height = `${rect.height}px`;
   container.style.color = rippleColorFor(host);
   document.body.append(container);
-  return appendRipple(container, host, event);
+  const ripple = appendRipple(container, host, event);
+  ripple._sourceButton = host;
+  ripple._overlayContainer = container;
+  requestAnimationFrame(() => syncOverlayRipple(ripple));
+  return ripple;
 }
 
 function removeRipple(ripple) {
+  if (!ripple) return;
   const parent = ripple.parentElement;
   ripple.remove();
   if (parent && parent.classList.contains('ripple-overlay-container')) parent.remove();
@@ -5721,6 +5752,24 @@ for (const type of ['pointerup', 'pointercancel']) {
     true
   );
 }
+
+// If a dialog starts closing, remove ripples owned by its buttons immediately
+// so they do not stay behind after the dialog disappears.
+document.addEventListener(
+  'close',
+  (event) => {
+    const host = event.target;
+    if (!host || host.localName !== 'md-dialog') return;
+    for (const [pointerId, ripple] of activeRipples) {
+      const button = ripple?._sourceButton;
+      if (button && host.contains(button)) {
+        removeRipple(ripple);
+        activeRipples.delete(pointerId);
+      }
+    }
+  },
+  true
+);
 
 /* Dismiss the mobile submenu flyout on outside clicks, resize, or scrolling. */
 document.addEventListener(
