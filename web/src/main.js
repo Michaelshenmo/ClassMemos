@@ -1835,20 +1835,9 @@ function openAiOcrDialog() {
     });
 
     const note = String(result.note || '').trim();
-    let noteBadge = '未变化';
-    let noteBadgeClass = 'ai-change-same';
-    if (note !== currentNote) {
-      if (!note && currentNote) {
-        noteBadge = '将清空';
-        noteBadgeClass = 'ai-change-remove';
-      } else if (note && !currentNote) {
-        noteBadge = '新增';
-        noteBadgeClass = 'ai-change-new';
-      } else {
-        noteBadge = '修改';
-        noteBadgeClass = 'ai-change-mod';
-      }
-    }
+    const hasNoteAddition = Boolean(note);
+    const noteBadge = hasNoteAddition ? (currentNote ? '追加' : '新增') : '未变化';
+    const noteBadgeClass = hasNoteAddition ? 'ai-change-new' : 'ai-change-same';
 
     const nodes = [
       h(
@@ -1859,7 +1848,7 @@ function openAiOcrDialog() {
       ),
       h('p', {
         class: 'muted',
-        text: '确认后会将识别出的作业追加到今日备忘录，不会修改已有作业：'
+        text: '确认后会将识别出的作业追加到今日备忘录，不会修改已有作业；识别出的备注会追加在原备注后面：'
       }),
       currentItems.length
         ? h('p', {
@@ -1884,12 +1873,28 @@ function openAiOcrDialog() {
               h('span', { class: 'ai-proposal-subject', text: '备注' }),
               h('span', { class: `ai-change-badge ${noteBadgeClass}`, text: noteBadge })
             ),
+            currentNote
+              ? h(
+                  'p',
+                  { class: 'ai-proposal-content' },
+                  h('span', { class: 'ai-note-label', text: '原备注：' }),
+                  currentNote
+                )
+              : null,
             note
-              ? h('p', { class: 'ai-proposal-content' }, renderAiHighlightedText(note, corrections))
-              : h('p', { class: 'ai-proposal-content muted', text: '（将被清空）' }),
-            currentNote && note !== currentNote
-              ? h('p', { class: 'ai-old-note', text: `原备注：${currentNote}` })
-              : null
+              ? h(
+                  'p',
+                  { class: 'ai-proposal-content' },
+                  h('span', {
+                    class: 'ai-note-label',
+                    text: currentNote ? '追加备注：' : '新增备注：'
+                  }),
+                  renderAiHighlightedText(note, corrections)
+                )
+              : h('p', {
+                  class: 'ai-proposal-content muted',
+                  text: '不追加备注，原备注保持不变'
+                })
           )
         : null,
       corrections.length

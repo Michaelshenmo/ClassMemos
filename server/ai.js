@@ -206,6 +206,15 @@ export function diffMemoSnapshots(before, after) {
   };
 }
 
+/** Append an AI note to the existing note instead of replacing it. */
+export function appendMemoNote(existing, addition) {
+  const prev = String(existing || '').trimEnd();
+  const next = String(addition || '').trim();
+  if (!next) return prev;
+  if (!prev) return next;
+  return `${prev}\n${next}`;
+}
+
 /** Mark an AI OCR log as applied after the user confirms the memo update. */
 export function markAiLogApplied(db, logId, user, classId) {
   if (!logId || !Array.isArray(db.aiUsage)) return null;

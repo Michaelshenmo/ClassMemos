@@ -2551,6 +2551,10 @@ md-icon-button .mi-svg {
   color: #fdd663;
 }
 
+.ai-note-label {
+  font-weight: 600;
+}
+
 .ai-old-note {
   margin: 8px 0 0;
   font-size: 0.82rem;

@@ -4,6 +4,7 @@ import { requireAuth } from '../auth.js';
 import { canAccessClass, resolvePermissions } from '../permissions.js';
 import {
   AiError,
+  appendMemoNote,
   diffMemoSnapshots,
   getAiStatus,
   markAiLogApplied,
@@ -114,7 +115,7 @@ router.post('/ai/ocr-memo', requireAuth, async (req, res) => {
         log.parsedResult = result;
         log.proposedChanges = diffMemoSnapshots(memoBefore, {
           items: [...memoBefore.items, ...result.items],
-          note: result.note
+          note: appendMemoNote(memoBefore.note, result.note)
         });
       }
       saveDb(db);
@@ -132,7 +133,7 @@ router.post('/ai/ocr-memo', requireAuth, async (req, res) => {
       log.parsedResult = result;
       log.proposedChanges = diffMemoSnapshots(memoBefore, {
         items: [...memoBefore.items, ...result.items],
-        note: result.note
+        note: appendMemoNote(memoBefore.note, result.note)
       });
     }
     saveDb(db);
@@ -218,7 +219,7 @@ router.post('/ai/logs/:id/apply', requireAuth, (req, res) => {
     if (!subject && !content) continue;
     memo.items.push({ id: newId('item'), subject, content });
   }
-  memo.note = String(log.parsedResult.note || '').trim();
+  memo.note = appendMemoNote(memo.note, log.parsedResult.note);
   memo.authorId = req.user.id;
   memo.authorName = authorName;
   memo.updatedAt = now;
