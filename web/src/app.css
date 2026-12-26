@@ -2428,12 +2428,13 @@ md-icon-button .mi-svg {
 /* ------------------------------- AI OCR ------------------------------- */
 .ai-gradient-button {
   --md-filled-tonal-button-container-color: transparent;
-  /* panpan-students themePalette derivation applied to the two seed colors:
-     #97d9e1 -> hsl(186 55%), secondary saturation = 55 * 0.35 = 19%
-     #d9afd9 -> hsl(300 36%), secondary saturation = 36 * 0.35 = 12%
-     Light uses secondary-container tone 90; dark uses tone 25. */
-  --app-ai-gradient-start: hsl(186 19% 90%);
-  --app-ai-gradient-end: hsl(300 12% 90%);
+  /* panpan-students themePalette derivation applied to the two seed colors,
+     with a higher saturation factor for a more vivid secondary gradient:
+     #97d9e1 -> hsl(186 55%), saturation 55 * 0.8 = 44%
+     #d9afd9 -> hsl(300 36%), saturation 36 * 0.8 = 29%
+     Light uses tone 90; dark uses tone 25. */
+  --app-ai-gradient-start: hsl(186 44% 90%);
+  --app-ai-gradient-end: hsl(300 29% 90%);
   border-radius: 12px;
   background: linear-gradient(
     135deg,
@@ -2445,14 +2446,14 @@ md-icon-button .mi-svg {
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .ai-gradient-button {
-    --app-ai-gradient-start: hsl(186 19% 25%);
-    --app-ai-gradient-end: hsl(300 12% 25%);
+    --app-ai-gradient-start: hsl(186 44% 25%);
+    --app-ai-gradient-end: hsl(300 29% 25%);
   }
 }
 
 :root[data-theme='dark'] .ai-gradient-button {
-  --app-ai-gradient-start: hsl(186 19% 25%);
-  --app-ai-gradient-end: hsl(300 12% 25%);
+  --app-ai-gradient-start: hsl(186 44% 25%);
+  --app-ai-gradient-end: hsl(300 29% 25%);
 }
 
 /* Match the 24px icon metrics used by the neighboring Material buttons so the
