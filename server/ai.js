@@ -196,6 +196,12 @@ export function markAiLogApplied(db, logId, user, classId) {
   return log;
 }
 
+function previewContent(value, max = 160) {
+  const text = String(value || '').replace(/\s+/g, ' ').trim();
+  if (!text) return '（空）';
+  return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
 function extractTokens(data, fallbackText) {
   const usage = data && data.usage;
   if (usage) {
@@ -303,24 +309,94 @@ export async function requestMemoOcr(settings, imageDataUrl) {
       `HTTP ${res.status}`;
     throw new AiError(`AI 服务请求失败（${res.status}）：${detail}`, 502);
   }
+  if (!data) {
+    throw new AiError(
+      `AI 服务返回内容不是有效 JSON（HTTP ${res.status}）。响应片段：${previewContent(rawText)}`,
+      502
+    );
+  }
+  if (data.error && !Array.isArray(data.choices)) {
+    const detail = data.error?.message || data.message || data.error;
+    throw new AiError(`AI 服务返回错误：${detail || previewContent(rawText)}`, 502);
+  }
   const text = extractMessageText(data);
+  const finishReason = String(data?.choices?.[0]?.finish_reason || '');
   const tokens = extractTokens(data, `${systemPrompt}${userPrompt}${text}`);
-  return { text, tokens };
+  return { text, tokens, finishReason };
 }
 
-export function normalizeOcrResult(rawText) {
-  let text = String(rawText || '').trim();
-  text = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+export function normalizeOcrResult(rawText, meta = {}) {
+  const finishReason = String(meta.finishReason || '');
+  const finishHint =
+    finishReason === 'length'
+      ? '（finish_reason=length，输出可能因长度限制被截断）'
+      : finishReason
+        ? `（finish_reason=${finishReason}）`
+        : '';
+  const rawTrimmed = String(rawText || '').trim();
+  if (!rawTrimmed) {
+    throw new AiError(
+      `AI 未返回任何文本内容${finishHint}，请检查模型是否支持图片输入或接口响应格式`,
+      502
+    );
+  }
+  let text = rawTrimmed.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
   const start = text.indexOf('{');
   const end = text.lastIndexOf('}');
-  if (start === -1 || end <= start) {
-    throw new AiError('AI 返回结果格式无法解析，请重试', 502);
+  if (start === -1) {
+    throw new AiError(
+      `AI 返回内容中未找到 JSON 对象（缺少 {）${finishHint}。返回内容片段：${previewContent(text)}`,
+      502
+    );
+  }
+  if (end <= start) {
+    throw new AiError(
+      `AI 返回的 JSON 不完整（缺少结束的 }）${finishHint}。返回内容片段：${previewContent(text)}`,
+      502
+    );
   }
   let parsed;
   try {
     parsed = JSON.parse(text.slice(start, end + 1));
-  } catch {
-    throw new AiError('AI 返回结果格式无法解析，请重试', 502);
+  } catch (err) {
+    throw new AiError(
+      `AI 返回的 JSON 解析失败：${err.message}${finishHint}。返回内容片段：${previewContent(text)}`,
+      502
+    );
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new AiError(
+      `AI 返回的 JSON 根节点不是对象${finishHint}。返回内容片段：${previewContent(text)}`,
+      502
+    );
+  }
+
+  const hasItems = Object.prototype.hasOwnProperty.call(parsed, 'items');
+  const hasNote = Object.prototype.hasOwnProperty.call(parsed, 'note');
+  const hasCorrections = Object.prototype.hasOwnProperty.call(parsed, 'corrections');
+  if (!hasItems && !hasNote && !hasCorrections) {
+    throw new AiError(
+      `AI 返回的 JSON 缺少 items、note 或 corrections 字段${finishHint}。返回内容片段：${previewContent(text)}`,
+      502
+    );
+  }
+  if (hasItems && !Array.isArray(parsed.items)) {
+    throw new AiError(
+      `AI 返回的 items 字段格式错误：期望数组，实际为 ${parsed.items === null ? 'null' : typeof parsed.items}${finishHint}`,
+      502
+    );
+  }
+  if (hasNote && parsed.note !== null && typeof parsed.note !== 'string') {
+    throw new AiError(
+      `AI 返回的 note 字段格式错误：期望字符串，实际为 ${typeof parsed.note}${finishHint}`,
+      502
+    );
+  }
+  if (hasCorrections && parsed.corrections !== null && !Array.isArray(parsed.corrections)) {
+    throw new AiError(
+      `AI 返回的 corrections 字段格式错误：期望数组，实际为 ${typeof parsed.corrections}${finishHint}`,
+      502
+    );
   }
 
   const items = (Array.isArray(parsed.items) ? parsed.items : [])

@@ -90,7 +90,7 @@ router.post('/ai/ocr-memo', requireAuth, async (req, res) => {
 
     let result;
     try {
-      result = normalizeOcrResult(call.text);
+      result = normalizeOcrResult(call.text, { finishReason: call.finishReason });
     } catch (err) {
       if (log) log.error = err.message;
       saveDb(db);
@@ -104,14 +104,15 @@ router.post('/ai/ocr-memo', requireAuth, async (req, res) => {
     }
 
     if (!result.items.length && !result.note) {
+      const emptyMessage = 'AI 返回结果中没有识别到任何科目或备注（items 和 note 均为空）';
       if (log) {
-        log.error = '未从图片中识别到有效的备忘录内容';
+        log.error = emptyMessage;
         log.parsedResult = result;
         log.proposedChanges = diffMemoSnapshots(memoBefore, result);
       }
       saveDb(db);
       res.status(422).json({
-        error: '未从图片中识别到有效的备忘录内容',
+        error: emptyMessage,
         ai,
         usage,
         result,
