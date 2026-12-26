@@ -2430,10 +2430,10 @@ md-icon-button .mi-svg {
   --md-filled-tonal-button-container-color: transparent;
   /* panpan-students themePalette derivation applied to the two seed colors:
      #97d9e1 -> hsl(186 55%), #d9afd9 -> hsl(300 36%).
-     Light uses the seed saturation at tone 86 for a more vivid look;
+     Light uses a slight saturation boost at tone 85 for a more vivid look;
      dark keeps the slightly muted saturation at tone 25. */
-  --app-ai-gradient-start: hsl(186 55% 86%);
-  --app-ai-gradient-end: hsl(300 36% 86%);
+  --app-ai-gradient-start: hsl(186 60% 85%);
+  --app-ai-gradient-end: hsl(300 40% 85%);
   border-radius: 12px;
   background: linear-gradient(
     135deg,
