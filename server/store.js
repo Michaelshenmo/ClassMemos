@@ -91,7 +91,6 @@ function defaultDb() {
       subtitle: '每日作业与班级公告',
       blurType: 'solid',
       aiEnabled: false,
-      aiProvider: 'openai',
       aiBaseUrl: '',
       aiApiKey: '',
       aiModel: '',

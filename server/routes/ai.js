@@ -12,7 +12,7 @@ import {
   normalizeOcrResult,
   recordAiUsage,
   requestMemoOcr,
-  resolveAiProvider
+  resolveAiConfig
 } from '../ai.js';
 
 const router = express.Router();
@@ -72,14 +72,13 @@ router.post('/ai/ocr-memo', requireAuth, async (req, res) => {
   try {
     const memoBefore = memoSnapshot(db, cls.id);
     const call = await requestMemoOcr(db.settings, image);
-    const provider = resolveAiProvider(db.settings);
+    const config = resolveAiConfig(db.settings);
     const log = recordAiUsage(db, req.user, call.tokens, {
       username: req.user.username,
       displayName: req.user.displayName || req.user.username,
       classId: cls.id,
       className: cls.name,
-      provider: provider.providerId,
-      model: provider.model,
+      model: config.model,
       purpose: 'memo_ocr',
       rawOutput: String(call.text || call.reasoningText || '').slice(0, 50000),
       parsedResult: null,

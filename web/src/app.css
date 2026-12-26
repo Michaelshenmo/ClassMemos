@@ -2601,8 +2601,9 @@ md-icon-button .mi-svg {
   font-weight: 600;
 }
 
-.group-attribute-row {
+.login-setting-row.group-attribute-row {
   align-items: center;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
 }
 
 .group-attribute-field {

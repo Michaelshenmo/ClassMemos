@@ -27,7 +27,7 @@ import {
   canAccessAdmin,
   normalizeWeeklyAiCredits
 } from '../permissions.js';
-import { AI_PROVIDERS, publicAdminSettings } from '../ai.js';
+import { AI_DEFAULTS, publicAdminSettings } from '../ai.js';
 
 const router = express.Router();
 
@@ -99,10 +99,6 @@ function normalizeGroupAttributes(raw, weeklyFallback = 0) {
   };
 }
 
-function aiProviderOptions() {
-  return Object.entries(AI_PROVIDERS).map(([value, info]) => ({ value, ...info }));
-}
-
 function validClassIds(db, raw) {
   const ids = Array.isArray(raw) ? raw.map(String) : [];
   return [...new Set(ids.filter((id) => db.classes.some((c) => c.id === id)))];
@@ -163,7 +159,6 @@ router.get('/admin/overview', requireAuth, (req, res) => {
 
   res.json({
     settings: publicAdminSettings(db.settings),
-    aiProviders: aiProviderOptions(),
     classes: classes.map((cls) => serializeClass(cls, db)),
     assignableClassIds: assignableClassIds(db, req.user),
     groups: perms.has('admin.view_class_users') || perms.has('admin.edit_groups_of_all')
@@ -220,13 +215,8 @@ router.put('/admin/ai-settings', requireAuth, (req, res) => {
   }
   const body = req.body || {};
   const next = { ...db.settings };
+  delete next.aiProvider;
   if (body.enabled !== undefined) next.aiEnabled = body.enabled === true;
-  if (body.provider !== undefined) {
-    const provider = String(body.provider || '');
-    next.aiProvider = Object.prototype.hasOwnProperty.call(AI_PROVIDERS, provider)
-      ? provider
-      : 'custom';
-  }
   if (body.baseUrl !== undefined) {
     const baseUrl = String(body.baseUrl || '').trim();
     if (baseUrl && !/^https?:\/\//i.test(baseUrl)) {
@@ -256,6 +246,20 @@ router.put('/admin/ai-settings', requireAuth, (req, res) => {
     const key = String(body.apiKey || '').trim();
     if (key) next.aiApiKey = key.slice(0, 2000);
   }
+  db.settings = next;
+  saveDb(db);
+  res.json({ ok: true, settings: publicAdminSettings(db.settings) });
+});
+
+router.post('/admin/ai-settings/reset', requireAuth, (req, res) => {
+  const db = loadDb();
+  const perms = permsOf(db, req);
+  if (!perms.has('admin.edit_ai_settings')) {
+    res.status(403).json({ error: '无权修改 AI 设置' });
+    return;
+  }
+  const next = { ...db.settings, ...AI_DEFAULTS };
+  delete next.aiProvider;
   db.settings = next;
   saveDb(db);
   res.json({ ok: true, settings: publicAdminSettings(db.settings) });

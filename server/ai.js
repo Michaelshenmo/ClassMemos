@@ -5,31 +5,13 @@ import {
   normalizeWeeklyAiCredits
 } from './permissions.js';
 
-export const AI_PROVIDERS = {
-  openai: {
-    label: 'OpenAI',
-    baseUrl: 'https://api.openai.com/v1',
-    model: 'gpt-4o-mini',
-    requiresKey: true
-  },
-  qwen: {
-    label: '通义千问（DashScope）',
-    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-    model: 'qwen-vl-max',
-    requiresKey: true
-  },
-  zhipu: {
-    label: '智谱 AI',
-    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
-    model: 'glm-4v-flash',
-    requiresKey: true
-  },
-  custom: {
-    label: '自定义（OpenAI 兼容）',
-    baseUrl: '',
-    model: '',
-    requiresKey: false
-  }
+export const AI_DEFAULTS = {
+  aiEnabled: false,
+  aiBaseUrl: '',
+  aiApiKey: '',
+  aiModel: '',
+  aiMaxTokens: 8192,
+  aiTimeoutSeconds: 60
 };
 
 export class AiError extends Error {
@@ -40,24 +22,17 @@ export class AiError extends Error {
   }
 }
 
-export function resolveAiProvider(settings = {}) {
-  const providerId = Object.prototype.hasOwnProperty.call(AI_PROVIDERS, settings.aiProvider)
-    ? settings.aiProvider
-    : 'custom';
-  const provider = AI_PROVIDERS[providerId];
-  const baseUrl = String(settings.aiBaseUrl || provider.baseUrl || '')
-    .trim()
-    .replace(/\/+$/, '');
-  const model = String(settings.aiModel || provider.model || '').trim();
-  const apiKey = String(settings.aiApiKey || '').trim();
-  return { providerId, provider, baseUrl, model, apiKey };
+export function resolveAiConfig(settings = {}) {
+  return {
+    baseUrl: String(settings.aiBaseUrl || '').trim().replace(/\/+$/, ''),
+    model: String(settings.aiModel || '').trim(),
+    apiKey: String(settings.aiApiKey || '').trim()
+  };
 }
 
 export function isAiConfigured(settings = {}) {
-  const { provider, baseUrl, model, apiKey } = resolveAiProvider(settings);
-  if (!baseUrl || !model) return false;
-  if (provider.requiresKey && !apiKey) return false;
-  return true;
+  const { baseUrl, model } = resolveAiConfig(settings);
+  return Boolean(baseUrl && model);
 }
 
 /** Full admin-facing settings without exposing the API key. */
@@ -282,10 +257,9 @@ function extractReasoningText(data) {
 
 /** Call an OpenAI-compatible vision endpoint for memo OCR. */
 export async function requestMemoOcr(settings, imageDataUrl) {
-  const { provider, baseUrl, model, apiKey } = resolveAiProvider(settings);
+  const { baseUrl, model, apiKey } = resolveAiConfig(settings);
   if (!baseUrl) throw new AiError('AI API 地址尚未配置', 400);
   if (!model) throw new AiError('AI 模型尚未配置', 400);
-  if (provider.requiresKey && !apiKey) throw new AiError('AI API Key 尚未配置', 400);
   if (!/^data:image\/(png|jpe?g|webp);base64,/i.test(String(imageDataUrl || ''))) {
     throw new AiError('请上传有效的图片', 400);
   }

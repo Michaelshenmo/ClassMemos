@@ -4453,8 +4453,7 @@ function openGroupDialog(existing) {
       existingAttrs.weeklyAiCredits === undefined || existingAttrs.weeklyAiCredits === null
         ? defaultWeeklyCredits
         : existingAttrs.weeklyAiCredits
-    ),
-    supportingText: '每百万 tokens = 1 credit，-1 表示无限制，默认 0'
+    )
   });
   const attributeSection = h(
     'div',
@@ -4490,7 +4489,7 @@ function openGroupDialog(existing) {
         h('div', { class: 'login-setting-label', text: '每周 AI 使用额度' }),
         h('div', {
           class: 'muted',
-          text: '每百万 tokens = 1 credit，-1 表示无限制，默认 0。'
+          text: '每百万 tokens = 1 credit，-1 表示无限制。'
         })
       ),
       h('div', { class: 'group-attribute-field' }, weeklyCreditsField)
@@ -4855,43 +4854,13 @@ function renderLoginSettings(main) {
 
 function renderAiSettings(main) {
   const settings = state.manage.overview?.settings || state.settings;
-  const providers = state.manage.overview?.aiProviders || [
-    { value: 'openai', label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', requiresKey: true },
-    {
-      value: 'qwen',
-      label: '通义千问（DashScope）',
-      baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-      model: 'qwen-vl-max',
-      requiresKey: true
-    },
-    {
-      value: 'zhipu',
-      label: '智谱 AI',
-      baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
-      model: 'glm-4v-flash',
-      requiresKey: true
-    },
-    { value: 'custom', label: '自定义（OpenAI 兼容）', baseUrl: '', model: '', requiresKey: false }
-  ];
-  const currentProvider = () =>
-    providers.find((p) => p.value === providerSelect.value) || providers[providers.length - 1];
 
   const enabledSwitch = h('md-switch', { selected: settings.aiEnabled === true });
-  const providerSelect = h('md-outlined-select', { class: 'field', label: '提供商' });
-  providers.forEach((p) =>
-    providerSelect.append(
-      h('md-select-option', { value: p.value }, h('div', { slot: 'headline', text: p.label }))
-    )
-  );
-  providerSelect.value = providers.some((p) => p.value === settings.aiProvider)
-    ? settings.aiProvider
-    : 'openai';
-
   const baseUrl = h('md-outlined-text-field', {
     class: 'field',
     label: 'API 地址',
     value: settings.aiBaseUrl || '',
-    supportingText: ''
+    supportingText: '请输入 OpenAI 兼容的 API 地址（通常以 /v1 结尾）'
   });
   const apiKey = h('md-outlined-text-field', {
     class: 'field',
@@ -4900,13 +4869,13 @@ function renderAiSettings(main) {
     value: '',
     supportingText: settings.aiApiKeyConfigured
       ? '已配置，留空则保持当前 API Key 不变'
-      : '尚未配置 API Key'
+      : '尚未配置 API Key（本地无鉴权服务可留空）'
   });
   const model = h('md-outlined-text-field', {
     class: 'field',
     label: '模型',
     value: settings.aiModel || '',
-    supportingText: '用于图片识别的多模态模型，例如 gpt-4o-mini / qwen-vl-max / glm-4v-flash'
+    supportingText: '请手动输入用于图片识别的多模态模型名称'
   });
   const maxTokens = h('md-outlined-text-field', {
     class: 'field',
@@ -4923,14 +4892,19 @@ function renderAiSettings(main) {
     supportingText: '范围 10–180 秒，默认 60'
   });
 
-  const refreshBaseUrlHelp = () => {
-    const p = currentProvider();
-    baseUrl.supportingText = p.baseUrl
-      ? `留空使用默认地址：${p.baseUrl}${p.model ? `；默认模型：${p.model}` : ''}`
-      : '请输入 OpenAI 兼容的 API 地址（通常以 /v1 结尾）';
+  const applySettingsResponse = async (data, message) => {
+    state.settings = { ...state.settings, ...data.settings };
+    if (state.manage.overview) {
+      state.manage.overview.settings = {
+        ...(state.manage.overview.settings || {}),
+        ...data.settings
+      };
+    }
+    const me = await api.me();
+    if (me && me.authenticated) applyMe(me);
+    toast(message);
+    refreshContent();
   };
-  providerSelect.addEventListener('change', refreshBaseUrlHelp);
-  refreshBaseUrlHelp();
 
   const save = h(
     'md-filled-button',
@@ -4940,24 +4914,13 @@ function renderAiSettings(main) {
         try {
           const data = await api.saveAiSettings({
             enabled: Boolean(enabledSwitch.selected),
-            provider: providerSelect.value,
             baseUrl: baseUrl.value.trim(),
             apiKey: apiKey.value.trim(),
             model: model.value.trim(),
             maxTokens: Number(maxTokens.value),
             timeoutSeconds: Number(timeout.value)
           });
-          state.settings = { ...state.settings, ...data.settings };
-          if (state.manage.overview) {
-            state.manage.overview.settings = {
-              ...(state.manage.overview.settings || {}),
-              ...data.settings
-            };
-          }
-          const me = await api.me();
-          if (me && me.authenticated) applyMe(me);
-          toast('AI 设置已保存');
-          refreshContent();
+          await applySettingsResponse(data, 'AI 设置已保存');
         } catch (err) {
           handleError(err);
           save.disabled = false;
@@ -4966,6 +4929,29 @@ function renderAiSettings(main) {
     },
     iconEl({ slot: 'icon', text: 'save' }),
     '保存设置'
+  );
+
+  const reset = h(
+    'md-outlined-button',
+    {
+      '@click': async () => {
+        const ok = await confirmDialog(
+          '确定将所有 AI 设置还原为初始值吗？API Key 也会被删除。',
+          '确认还原'
+        );
+        if (!ok) return;
+        reset.disabled = true;
+        try {
+          const data = await api.resetAiSettings();
+          await applySettingsResponse(data, 'AI 设置已还原默认值');
+        } catch (err) {
+          handleError(err);
+          reset.disabled = false;
+        }
+      }
+    },
+    iconEl({ slot: 'icon', text: 'refresh' }),
+    '还原默认'
   );
 
   main.append(
@@ -4991,8 +4977,7 @@ function renderAiSettings(main) {
           enabledSwitch
         )
       ),
-      h('div', { style: { marginTop: '16px' } }, providerSelect),
-      baseUrl,
+      h('div', { style: { marginTop: '4px' } }, baseUrl),
       apiKey,
       model,
       maxTokens,
@@ -5001,7 +4986,7 @@ function renderAiSettings(main) {
         class: 'muted',
         text: '每百万 tokens = 1 credit。每周 AI 使用额度请在「用户组管理 → 属性」中配置，-1 表示无限制。'
       }),
-      h('div', { class: 'actions', style: { marginTop: '16px' } }, save)
+      h('div', { class: 'actions', style: { marginTop: '16px' } }, reset, save)
     )
   );
 }
