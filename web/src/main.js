@@ -5194,6 +5194,7 @@ function openAiLogDialog(log) {
     panel.replaceChildren(...(Array.isArray(content) ? content : [content]).filter(Boolean));
   };
   tabs.addEventListener('change', () => renderTab(tabs.activeTabIndex));
+  const tabsWrap = h('div', { class: 'ai-log-tabs-wrap' }, tabs);
 
   const dlg = h(
     'md-dialog',
@@ -5203,7 +5204,7 @@ function openAiLogDialog(log) {
       'div',
       { slot: 'content', class: 'dialog-form ai-log-dialog' },
       meta,
-      tabs,
+      tabsWrap,
       panel
     ),
     h(

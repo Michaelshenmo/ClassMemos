@@ -2680,10 +2680,21 @@ md-icon-button .mi-svg {
   align-self: flex-start;
 }
 
+.ai-log-tabs-wrap {
+  width: 100%;
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 14px;
+  background: var(--md-sys-color-surface-container);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
 .ai-log-tabs {
   width: 100%;
   min-width: 0;
-  margin: 0 0 12px;
+  margin: 0;
 }
 
 .ai-log-tab-panel {
