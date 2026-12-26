@@ -224,6 +224,45 @@ const ICON_PATHS = {  'add': [
 const FALLBACK = ICON_PATHS.person || ICON_PATHS.label || [];
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
+/* Custom AI mark used everywhere, in both normal and legacy icon modes. */
+const AI_ICON_PATHS = [
+  'M6.37599 6.96137L3.65785 8.03339C2.78072 8.37932 2.78072 9.62067 3.65784 9.96661L6.37599 11.0386C6.64378 11.1442 6.85575 11.3562 6.96137 11.624L8.03339 14.3422C8.37932 15.2193 9.62067 15.2193 9.96661 14.3422L11.0386 11.624C11.1442 11.3562 11.3562 11.1442 11.624 11.0386L14.3422 9.96661C15.2193 9.62068 15.2193 8.37932 14.3422 8.03339L11.624 6.96137C11.3562 6.85576 11.1442 6.64378 11.0386 6.37599L9.96661 3.65785C9.62068 2.78072 8.37932 2.78072 8.03339 3.65784L6.96137 6.37599C6.85576 6.64378 6.64378 6.85575 6.37599 6.96137Z',
+  'M15.3781 15.6879L13.3481 16.4885C12.884 16.6715 12.884 17.3285 13.3481 17.5115L15.3781 18.3121C15.5198 18.368 15.632 18.4802 15.6879 18.6219L16.4885 20.6519C16.6715 21.116 17.3285 21.116 17.5115 20.6519L18.3121 18.6219C18.368 18.4802 18.4802 18.368 18.6219 18.3121L20.6519 17.5115C21.116 17.3285 21.116 16.6715 20.6519 16.4885L18.6219 15.6879C18.4802 15.632 18.368 15.5198 18.3121 15.3781L17.5115 13.3481C17.3285 12.884 16.6715 12.884 16.4885 13.3481L15.6879 15.3781C15.632 15.5198 15.5198 15.632 15.3781 15.6879Z'
+];
+
+function createAiIcon(props = {}) {
+  const { text, slot, class: className, style, ...rest } = props || {};
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  svg.setAttribute('class', `ai-svg${className ? ` ${className}` : ''}`);
+  if (slot) svg.setAttribute('slot', slot);
+  const styleObj = { ...(style || {}) };
+  if (styleObj.fontSize) {
+    styleObj.width = styleObj.fontSize;
+    styleObj.height = styleObj.fontSize;
+    delete styleObj.fontSize;
+  }
+  Object.assign(svg.style, styleObj);
+  for (const [key, value] of Object.entries(rest)) {
+    if (value === null || value === undefined) continue;
+    svg.setAttribute(key, String(value));
+  }
+  const group = document.createElementNS(SVG_NS, 'g');
+  group.setAttribute('fill', 'none');
+  group.setAttribute('stroke', 'currentColor');
+  group.setAttribute('stroke-linecap', 'round');
+  group.setAttribute('stroke-width', '1.5');
+  for (const d of AI_ICON_PATHS) {
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', d);
+    group.append(path);
+  }
+  svg.append(group);
+  return svg;
+}
+
 function createLegacyIcon(props) {
   const { text, slot, class: className, style, ...rest } = props || {};
   const name = text || 'help';
@@ -255,6 +294,11 @@ function createLegacyIcon(props) {
 
 /** Render a Material icon: md-icon normally, inline SVG in legacy mode. */
 export function iconEl(props = {}) {
+  // AI icon is the single exception: always render its custom inline SVG,
+  // never an md-icon, in both normal and legacy modes.
+  if (props && (props.text === 'smart_toy' || props.text === 'ai')) {
+    return createAiIcon(props);
+  }
   if (!LEGACY_ICONS) return h('md-icon', props);
   return createLegacyIcon(props);
 }

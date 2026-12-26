@@ -2067,6 +2067,41 @@ a {
   fill: currentColor;
 }
 
+/* Custom AI icon (always inline SVG, never md-icon). */
+.ai-svg {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+  color: currentColor;
+}
+
+.brand-logo .ai-svg { width: 26px; height: 26px; }
+.profile-role .ai-svg { width: 18px; height: 18px; }
+.user-chip .ai-svg { width: 20px; height: 20px; }
+.nav-item .ai-svg { width: 20px; height: 20px; }
+.empty-state .ai-svg { width: 52px; height: 52px; }
+.book-row > .ai-svg { width: 26px; height: 26px; color: var(--md-sys-color-primary); }
+.book-row > .drag-handle.ai-svg { width: 24px; height: 24px; }
+.user-group-cell .ai-svg { width: 18px; height: 18px; color: var(--md-sys-color-primary); }
+.group-icon-preview .ai-svg { width: 30px; height: 30px; }
+.side-sub-item .ai-svg { width: 18px; height: 18px; }
+.class-pill .ai-svg { width: 18px; height: 18px; }
+
+md-filled-button .ai-svg,
+md-filled-tonal-button .ai-svg,
+md-outlined-button .ai-svg,
+md-text-button .ai-svg {
+  width: 18px;
+  height: 18px;
+}
+
+md-icon-button .ai-svg {
+  width: 24px;
+  height: 24px;
+}
+
 .brand-logo .mi-svg { width: 26px; height: 26px; }
 .profile-role .mi-svg { width: 18px; height: 18px; }
 .user-chip .mi-svg { width: 20px; height: 20px; }
