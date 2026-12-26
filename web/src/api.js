@@ -90,6 +90,7 @@ export const api = {
   saveLoginSettings: (payload) =>
     request('/api/admin/login-settings', { method: 'PUT', body: payload }),
   saveAiSettings: (payload) => request('/api/admin/ai-settings', { method: 'PUT', body: payload }),
+  aiLogs: (params) => request(`/api/admin/ai-logs${qs(params)}`),
   createClass: (payload) => request('/api/admin/classes', { method: 'POST', body: payload }),
   updateClass: (id, payload) => request(`/api/admin/classes/${id}`, { method: 'PUT', body: payload }),
   deleteClass: (id) => request(`/api/admin/classes/${id}`, { method: 'DELETE' }),

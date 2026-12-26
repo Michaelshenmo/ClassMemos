@@ -254,6 +254,32 @@ router.put('/admin/ai-settings', requireAuth, (req, res) => {
   res.json({ ok: true, settings: publicAdminSettings(db.settings) });
 });
 
+router.get('/admin/ai-logs', requireAuth, (req, res) => {
+  const db = loadDb();
+  const perms = permsOf(db, req);
+  if (!perms.has('admin.edit_ai_settings')) {
+    res.status(403).json({ error: '无权查看 AI 使用记录' });
+    return;
+  }
+  const all = (Array.isArray(db.aiUsage) ? db.aiUsage : [])
+    .filter((entry) => entry && typeof entry === 'object')
+    .map((entry) => ({ ...entry }))
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  const pageSizeRaw = Number(req.query.pageSize) || 20;
+  const pageSize = Math.min(100, Math.max(1, Math.trunc(pageSizeRaw)));
+  const total = all.length;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(totalPages, Math.max(1, Math.trunc(Number(req.query.page) || 1)));
+  const start = (page - 1) * pageSize;
+  res.json({
+    items: all.slice(start, start + pageSize),
+    page,
+    pageSize,
+    total,
+    totalPages
+  });
+});
+
 router.put('/admin/login-settings', requireAuth, (req, res) => {
   const db = loadDb();
   const perms = permsOf(db, req);

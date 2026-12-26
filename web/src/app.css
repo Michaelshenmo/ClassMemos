@@ -2609,3 +2609,106 @@ md-icon-button .mi-svg {
 .group-attribute-field md-outlined-text-field {
   width: 100%;
 }
+
+/* ------------------------------- AI usage logs ------------------------------- */
+.ai-log-list {
+  display: grid;
+  gap: 12px;
+}
+
+.ai-log-card {
+  padding: 14px 16px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 14px;
+  background: var(--md-sys-color-surface-container);
+}
+
+.ai-log-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.ai-log-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ai-log-title .muted {
+  margin-left: 4px;
+}
+
+.ai-log-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.84rem;
+}
+
+.ai-log-details {
+  margin-top: 10px;
+}
+
+.ai-log-details summary {
+  cursor: pointer;
+  color: var(--md-sys-color-primary);
+  font-size: 0.88rem;
+  user-select: none;
+}
+
+.ai-log-section {
+  margin-top: 10px;
+}
+
+.ai-log-section h5,
+.ai-log-change-group h5 {
+  margin: 0 0 6px;
+  font-size: 0.86rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.ai-log-raw {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 260px;
+  overflow: auto;
+  border-radius: 10px;
+  background: var(--md-sys-color-surface-container-highest);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ai-log-result-item {
+  margin-bottom: 4px;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ai-log-change-group {
+  margin-bottom: 10px;
+}
+
+.ai-log-change-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ai-log-change-item .ai-change-badge {
+  margin-left: 0;
+}
+
+.ai-log-change-removed > span:last-child {
+  color: var(--md-sys-color-on-surface-variant);
+  text-decoration: line-through;
+}

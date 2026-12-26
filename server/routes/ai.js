@@ -4,7 +4,9 @@ import { requireAuth } from '../auth.js';
 import { canAccessClass, resolvePermissions } from '../permissions.js';
 import {
   AiError,
+  diffMemoSnapshots,
   getAiStatus,
+  memoSnapshot,
   normalizeOcrResult,
   recordAiUsage,
   requestMemoOcr,
@@ -66,12 +68,22 @@ router.post('/ai/ocr-memo', requireAuth, async (req, res) => {
   }
 
   try {
+    const memoBefore = memoSnapshot(db, cls.id);
     const call = await requestMemoOcr(db.settings, image);
     const provider = resolveAiProvider(db.settings);
-    recordAiUsage(db, req.user, call.tokens, {
+    const log = recordAiUsage(db, req.user, call.tokens, {
+      username: req.user.username,
+      displayName: req.user.displayName || req.user.username,
+      classId: cls.id,
+      className: cls.name,
       provider: provider.providerId,
       model: provider.model,
-      purpose: 'memo_ocr'
+      purpose: 'memo_ocr',
+      rawOutput: String(call.text || '').slice(0, 50000),
+      parsedResult: null,
+      memoBefore,
+      proposedChanges: null,
+      applied: false
     });
     const ai = getAiStatus(db, req.user);
     const usage = { tokens: call.tokens, credits: call.tokens / 1000000 };
@@ -80,27 +92,41 @@ router.post('/ai/ocr-memo', requireAuth, async (req, res) => {
     try {
       result = normalizeOcrResult(call.text);
     } catch (err) {
+      if (log) log.error = err.message;
       saveDb(db);
       res.status(err.statusCode || 502).json({
         error: err.message,
         ai,
-        usage
+        usage,
+        logId: log?.id || null
       });
       return;
     }
-    saveDb(db);
 
     if (!result.items.length && !result.note) {
+      if (log) {
+        log.error = '未从图片中识别到有效的备忘录内容';
+        log.parsedResult = result;
+        log.proposedChanges = diffMemoSnapshots(memoBefore, result);
+      }
+      saveDb(db);
       res.status(422).json({
         error: '未从图片中识别到有效的备忘录内容',
         ai,
         usage,
-        result
+        result,
+        logId: log?.id || null
       });
       return;
     }
 
-    res.json({ ok: true, result, usage, ai });
+    if (log) {
+      log.parsedResult = result;
+      log.proposedChanges = diffMemoSnapshots(memoBefore, result);
+    }
+    saveDb(db);
+
+    res.json({ ok: true, result, usage, ai, logId: log?.id || null });
   } catch (err) {
     if (err instanceof AiError) {
       res.status(err.statusCode || 500).json({

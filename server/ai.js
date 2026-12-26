@@ -1,4 +1,4 @@
-import { newId, weekKey } from './store.js';
+import { dateKey, newId, weekKey } from './store.js';
 import {
   resolvePermissions,
   groupAttributes,
@@ -109,10 +109,91 @@ export function recordAiUsage(db, user, tokens, meta = {}) {
     tokens: rounded,
     credits: rounded / 1000000,
     createdAt: new Date().toISOString(),
+    purpose: 'memo_ocr',
+    applied: false,
     ...meta
   };
   db.aiUsage.push(entry);
   return entry;
+}
+
+/** Plain snapshot of today's memo, without item IDs or author metadata. */
+export function memoSnapshot(db, classId) {
+  const today = dateKey();
+  const memo = (db.memos || []).find((m) => m.classId === classId && m.date === today);
+  return {
+    items: ((memo && memo.items) || []).map((item) => ({
+      subject: String(item?.subject || '').trim(),
+      content: String(item?.content || '').trim()
+    })),
+    note: String((memo && memo.note) || '').trim()
+  };
+}
+
+/** Describe how a memo changes from one snapshot to another. */
+export function diffMemoSnapshots(before, after) {
+  const prev = before || { items: [], note: '' };
+  const next = after || { items: [], note: '' };
+  const prevBySubject = new Map();
+  for (const item of prev.items || []) {
+    const key = String(item.subject || '').trim().toLowerCase();
+    if (key && !prevBySubject.has(key)) prevBySubject.set(key, item);
+  }
+  const nextKeys = new Set();
+  const added = [];
+  const modified = [];
+  const unchanged = [];
+  for (const item of next.items || []) {
+    const subject = String(item.subject || '').trim();
+    const content = String(item.content || '').trim();
+    const key = subject.toLowerCase();
+    if (key) nextKeys.add(key);
+    const existing = key ? prevBySubject.get(key) : null;
+    if (!existing) {
+      added.push({ subject, content });
+    } else if (String(existing.content || '').trim() !== content) {
+      modified.push({
+        subject,
+        before: String(existing.content || '').trim(),
+        after: content
+      });
+    } else {
+      unchanged.push({ subject, content });
+    }
+  }
+  const removed = (prev.items || [])
+    .map((item) => ({
+      subject: String(item.subject || '').trim(),
+      content: String(item.content || '').trim()
+    }))
+    .filter((item) => !item.subject || !nextKeys.has(item.subject.toLowerCase()));
+  return {
+    added,
+    modified,
+    removed,
+    unchanged,
+    noteChanged: String(prev.note || '').trim() !== String(next.note || '').trim(),
+    noteBefore: String(prev.note || '').trim(),
+    noteAfter: String(next.note || '').trim()
+  };
+}
+
+/** Mark an AI OCR log as applied after the user confirms the memo update. */
+export function markAiLogApplied(db, logId, user, classId) {
+  if (!logId || !Array.isArray(db.aiUsage)) return null;
+  const log = db.aiUsage.find(
+    (entry) =>
+      entry &&
+      entry.id === String(logId) &&
+      entry.userId === user?.id &&
+      entry.classId === classId
+  );
+  if (!log) return null;
+  log.applied = true;
+  log.appliedAt = new Date().toISOString();
+  log.memoAfter = memoSnapshot(db, classId);
+  log.appliedChanges = diffMemoSnapshots(log.memoBefore, log.memoAfter);
+  return log;
 }
 
 function extractTokens(data, fallbackText) {

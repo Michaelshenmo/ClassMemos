@@ -14,6 +14,7 @@ import {
   accessibleClasses,
   resolvePermissions
 } from '../permissions.js';
+import { markAiLogApplied } from '../ai.js';
 
 const router = express.Router();
 
@@ -86,6 +87,7 @@ router.put('/classes/:classId/memo', requireAuth, (req, res) => {
   const body = req.body || {};
   const items = normalizeItems(body.items);
   const note = String(body.note || '').trim().slice(0, MAX_TEXT);
+  const aiLogId = body.aiLogId ? String(body.aiLogId) : null;
 
   const now = new Date().toISOString();
   const today = dateKey();
@@ -122,6 +124,7 @@ router.put('/classes/:classId/memo', requireAuth, (req, res) => {
     };
     ctx.db.memos.push(memo);
   }
+  if (aiLogId) markAiLogApplied(ctx.db, aiLogId, req.user, ctx.cls.id);
   saveDb(ctx.db);
   res.json({ ok: true, memo: serializeMemo(memo) });
 });

@@ -142,7 +142,8 @@ const state = {
     permissionGroups: [],
     defaultGroupId: null,
     overview: null,
-    users: { items: [], page: 1, pageSize: 50, total: 0, totalPages: 1, search: '', groupId: '', classId: '' }
+    users: { items: [], page: 1, pageSize: 50, total: 0, totalPages: 1, search: '', groupId: '', classId: '' },
+    aiLogs: { items: [], page: 1, pageSize: 20, total: 0, totalPages: 1 }
   },
   searchTimer: null,
   sidebarCollapsed: localStorage.getItem('std_sidebar') === 'collapsed'
@@ -896,6 +897,7 @@ const NAV_MENU = [
       { key: 'manage', sub: 'classes', label: '班级管理', icon: 'school', perm: 'admin.view_classes' },
       { key: 'manage', sub: 'login', label: '登录设置', icon: 'login', perm: 'admin.edit_settings' },
       { key: 'manage', sub: 'ai', label: 'AI设置', icon: 'smart_toy', perm: 'admin.edit_ai_settings' },
+      { key: 'manage', sub: 'ai-logs', label: 'AI使用记录', icon: 'history', perm: 'admin.edit_ai_settings' },
       { key: 'manage', sub: 'settings', label: '系统设置', icon: 'settings', perm: 'admin.edit_settings' }
     ]
   }
@@ -1624,6 +1626,7 @@ function openAiOcrDialog() {
   let closed = false;
   let lastResult = null;
   let lastUsage = null;
+  let lastLogId = null;
   let lastError = '';
 
   const headline = h('div', { slot: 'headline', text: 'AI 智能录入 · 选择图片' });
@@ -1969,7 +1972,8 @@ function openAiOcrDialog() {
                 subject: String(item.subject || '').trim(),
                 content: String(item.content || '').trim()
               })),
-              note: String(result.note || '').trim()
+              note: String(result.note || '').trim(),
+              aiLogId: lastLogId
             });
             toast('今日备忘录已更新');
             dlg.close('ok');
@@ -2006,6 +2010,7 @@ function openAiOcrDialog() {
       if (closed) return;
       lastResult = data.result;
       lastUsage = data.usage || null;
+      lastLogId = data.logId || null;
       processing = false;
       renderResult();
     } catch (err) {
@@ -3805,10 +3810,11 @@ async function renderManage(main) {
     classes: can('admin.view_classes'),
     login: can('admin.edit_settings'),
     ai: can('admin.edit_ai_settings'),
+    'ai-logs': can('admin.edit_ai_settings'),
     settings: can('admin.edit_settings')
   };
   if (!allowed[state.manage.view]) {
-    state.manage.view = ['users', 'groups', 'classes', 'login', 'ai', 'settings'].find((v) => allowed[v]) || 'users';
+    state.manage.view = ['users', 'groups', 'classes', 'login', 'ai', 'ai-logs', 'settings'].find((v) => allowed[v]) || 'users';
   }
 
   if (state.manage.view === 'users') await renderUsers(main);
@@ -3816,6 +3822,7 @@ async function renderManage(main) {
   else if (state.manage.view === 'classes') renderClasses(main);
   else if (state.manage.view === 'login') renderLoginSettings(main);
   else if (state.manage.view === 'ai') renderAiSettings(main);
+  else if (state.manage.view === 'ai-logs') await renderAiLogs(main);
   else renderSettings(main);
 }
 
@@ -5013,6 +5020,246 @@ function renderAiSettings(main) {
       h('div', { class: 'actions', style: { marginTop: '16px' } }, save)
     )
   );
+}
+
+function renderAiChangeDiff(changes) {
+  if (!changes) return h('p', { class: 'muted', text: '无变更信息' });
+  const groups = [];
+  if (Array.isArray(changes.added) && changes.added.length) {
+    groups.push(
+      h(
+        'div',
+        { class: 'ai-log-change-group' },
+        h('h5', { text: `新增（${changes.added.length}）` }),
+        ...changes.added.map((item) =>
+          h(
+            'div',
+            { class: 'ai-log-change-item' },
+            h('span', { class: 'ai-change-badge ai-change-new', text: '新增' }),
+            h('span', { text: `${item.subject || '未分类'}：${item.content || ''}` })
+          )
+        )
+      )
+    );
+  }
+  if (Array.isArray(changes.modified) && changes.modified.length) {
+    groups.push(
+      h(
+        'div',
+        { class: 'ai-log-change-group' },
+        h('h5', { text: `修改（${changes.modified.length}）` }),
+        ...changes.modified.map((item) =>
+          h(
+            'div',
+            { class: 'ai-log-change-item ai-log-change-modified' },
+            h('span', { class: 'ai-change-badge ai-change-mod', text: '修改' }),
+            h(
+              'div',
+              {},
+              h('div', { text: `${item.subject || '未分类'}：${item.after || ''}` }),
+              h('div', { class: 'ai-old-note', text: `原内容：${item.before || ''}` })
+            )
+          )
+        )
+      )
+    );
+  }
+  if (Array.isArray(changes.removed) && changes.removed.length) {
+    groups.push(
+      h(
+        'div',
+        { class: 'ai-log-change-group' },
+        h('h5', { text: `移除（${changes.removed.length}）` }),
+        ...changes.removed.map((item) =>
+          h(
+            'div',
+            { class: 'ai-log-change-item ai-log-change-removed' },
+            h('span', { class: 'ai-change-badge ai-change-remove', text: '移除' }),
+            h('span', { text: `${item.subject || '未分类'}：${item.content || ''}` })
+          )
+        )
+      )
+    );
+  }
+  if (changes.noteChanged) {
+    groups.push(
+      h(
+        'div',
+        { class: 'ai-log-change-group' },
+        h('h5', { text: '备注变更' }),
+        h('div', { class: 'ai-old-note', text: `原备注：${changes.noteBefore || '（空）'}` }),
+        h('div', { text: `新备注：${changes.noteAfter || '（空）'}` })
+      )
+    );
+  }
+  if (!groups.length) {
+    groups.push(h('p', { class: 'muted', text: '无变更（与原备忘录一致）' }));
+  }
+  return h('div', { class: 'ai-log-changes' }, ...groups);
+}
+
+function renderAiLogCard(log) {
+  const statusBadge = log.applied
+    ? h('span', { class: 'ai-change-badge ai-change-new', text: '已合并' })
+    : h('span', { class: 'ai-change-badge ai-change-same', text: '未合并' });
+  const parsed = log.parsedResult;
+  const resultNodes = [];
+  if (parsed) {
+    (parsed.items || []).forEach((item) => {
+      resultNodes.push(
+        h(
+          'div',
+          { class: 'ai-log-result-item' },
+          h('strong', { text: item.subject || '未分类' }),
+          h('span', { text: `：${item.content || ''}` })
+        )
+      );
+    });
+    if (parsed.note) {
+      resultNodes.push(
+        h('div', { class: 'ai-log-result-item' }, h('strong', { text: '备注' }), h('span', { text: `：${parsed.note}` }))
+      );
+    }
+    if (Array.isArray(parsed.corrections) && parsed.corrections.length) {
+      parsed.corrections.forEach((item) => {
+        resultNodes.push(
+          h(
+            'div',
+            { class: 'ai-log-result-item' },
+            h('span', { class: 'ai-correction-original', text: item.original }),
+            h('span', { text: ' → ' }),
+            h('mark', { class: 'ai-correction', text: item.corrected }),
+            item.reason ? h('span', { class: 'muted', text: `（${item.reason}）` }) : null
+          )
+        );
+      });
+    }
+    if (!resultNodes.length) {
+      resultNodes.push(h('p', { class: 'muted', text: 'AI 未识别到有效条目' }));
+    }
+  } else if (log.error) {
+    resultNodes.push(h('p', { class: 'error-text', text: log.error }));
+  } else {
+    resultNodes.push(h('p', { class: 'muted', text: '无解析结果' }));
+  }
+
+  const details = h(
+    'details',
+    { class: 'ai-log-details' },
+    h('summary', { text: '查看详情' }),
+    h(
+      'div',
+      { class: 'ai-log-section' },
+      h('h5', { text: 'AI 实际输出' }),
+      h('pre', { class: 'ai-log-raw', text: log.rawOutput || '（无）' })
+    ),
+    h('div', { class: 'ai-log-section' }, h('h5', { text: 'AI 识别结果' }), ...resultNodes),
+    h(
+      'div',
+      { class: 'ai-log-section' },
+      h('h5', { text: 'AI 提议的备忘录变更' }),
+      renderAiChangeDiff(log.proposedChanges)
+    ),
+    h(
+      'div',
+      { class: 'ai-log-section' },
+      h('h5', { text: log.applied ? '最终合并结果' : '最终状态' }),
+      log.applied
+        ? h(
+            'div',
+            {},
+            h('p', { class: 'muted', text: `合并时间：${formatDate(log.appliedAt)}` }),
+            renderAiChangeDiff(log.appliedChanges)
+          )
+        : h('p', { class: 'muted', text: '用户未将本次识别结果合并到备忘录' })
+    )
+  );
+
+  return h(
+    'div',
+    { class: 'ai-log-card' },
+    h(
+      'div',
+      { class: 'ai-log-head' },
+      h(
+        'div',
+        { class: 'ai-log-title' },
+        h('strong', { text: log.displayName || log.username || '未知用户' }),
+        log.username ? h('span', { class: 'muted', text: `（${log.username}）` }) : null
+      ),
+      statusBadge
+    ),
+    h(
+      'div',
+      { class: 'ai-log-meta' },
+      h('span', { text: `时间：${formatDate(log.createdAt)}` }),
+      h('span', { text: `班级：${log.className || '—'}` }),
+      h('span', {
+        text: `消耗：${Number(log.tokens || 0).toLocaleString()} tokens / ${formatCredits(log.credits)} credits`
+      }),
+      log.model
+        ? h('span', { text: `模型：${log.provider ? `${log.provider} / ` : ''}${log.model}` })
+        : null
+    ),
+    details
+  );
+}
+
+async function renderAiLogs(main) {
+  const lstate = state.manage.aiLogs;
+  let data;
+  try {
+    data = await api.aiLogs({ page: lstate.page, pageSize: lstate.pageSize });
+  } catch (err) {
+    handleError(err);
+    return;
+  }
+  state.manage.aiLogs = {
+    ...lstate,
+    items: data.items || [],
+    page: data.page || 1,
+    pageSize: data.pageSize || lstate.pageSize,
+    total: data.total || 0,
+    totalPages: data.totalPages || 1
+  };
+  const logs = state.manage.aiLogs.items;
+  const card = h(
+    'section',
+    { class: 'card' },
+    h(
+      'div',
+      { class: 'card-head' },
+      iconEl({ text: 'smart_toy' }),
+      h('h3', { text: 'AI 使用记录' }),
+      h('span', { class: 'count-pill', text: `${state.manage.aiLogs.total} 条` }),
+      h('div', { class: 'spacer' }),
+      h(
+        'md-outlined-button',
+        { '@click': () => refreshContent() },
+        iconEl({ slot: 'icon', text: 'refresh' }),
+        '刷新'
+      )
+    ),
+    h('p', {
+      class: 'muted',
+      text: '记录用户每次 AI 识别的时间、消耗、AI 输出和备忘录变更；为节省空间不保存原始图片。'
+    })
+  );
+
+  if (!logs.length) {
+    card.append(emptyState('history', '暂无 AI 使用记录。'));
+  } else {
+    const list = h('div', { class: 'ai-log-list' });
+    logs.forEach((log) => list.append(renderAiLogCard(log)));
+    card.append(list);
+    card.append(
+      pagination(state.manage.aiLogs.page, state.manage.aiLogs.totalPages, (page) => {
+        state.manage.aiLogs.page = page;
+        refreshContent();
+      })
+    );
+  }
+  main.append(card);
 }
 
 function renderSettings(main) {
