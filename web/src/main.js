@@ -35,18 +35,24 @@ function applyBlurType(type) {
  */
 const nativeDialogShow = HTMLDialogElement.prototype.show;
 HTMLDialogElement.prototype.showModal = function showModalAsNonModal() {
+  // Each stacked dialog gets its own scrim+dialog pair, so a newer dialog's
+  // scrim also covers dialogs opened before it.
+  const openCount = document.querySelectorAll('md-dialog[open]').length;
+  const baseZ = 34 + openCount * 2;
   nativeDialogShow.call(this);
   this.style.position = 'fixed';
   this.style.inset = '0';
   this.style.margin = 'auto';
-  this.style.zIndex = '35';
+  this.style.zIndex = String(baseZ + 1);
   const host = this.getRootNode()?.host;
   if (host?.localName === 'md-dialog') {
     host.noFocusTrap = true;
-    // Block clicks to page content while leaving the sidebar (z-index 50)
-    // and the dialog (z-index 35) above this layer.
+    // Use the external blocker as the scrim so each dialog's scrim is part
+    // of its own stacking layer.
+    if (host.scrim) host.scrim.style.background = 'transparent';
     const blocker = document.createElement('div');
     blocker.className = 'dialog-backdrop-blocker';
+    blocker.style.zIndex = String(baseZ);
     document.body.append(blocker);
     host.addEventListener('closed', () => blocker.remove(), { once: true });
   }
