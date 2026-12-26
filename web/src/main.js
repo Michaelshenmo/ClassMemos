@@ -1611,7 +1611,6 @@ function openAiOcrDialog() {
   const fileInput = h('input', {
     type: 'file',
     accept: 'image/*',
-    capture: 'environment',
     style: { display: 'none' }
   });
   document.body.append(fileInput);
@@ -1623,12 +1622,17 @@ function openAiOcrDialog() {
     fileInput.remove();
     dlg.remove();
   });
+  const preventFileDrop = (event) => {
+    if (event.dataTransfer && Array.from(event.dataTransfer.types || []).includes('Files')) {
+      event.preventDefault();
+    }
+  };
+  content.addEventListener('dragover', preventFileDrop);
+  content.addEventListener('drop', preventFileDrop);
 
   const canUseAi = () => aiState.unlimited || aiState.remainingCredits > 0;
 
-  fileInput.addEventListener('change', async () => {
-    const file = fileInput.files && fileInput.files[0];
-    fileInput.value = '';
+  async function handleFileSelection(file) {
     if (!file) return;
     try {
       selectedImage = await prepareAiImage(file);
@@ -1637,18 +1641,54 @@ function openAiOcrDialog() {
     } catch (err) {
       toast(err.message || '读取图片失败', true);
     }
+  }
+
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files && fileInput.files[0];
+    fileInput.value = '';
+    await handleFileSelection(file);
   });
 
   function renderUpload() {
     headline.textContent = 'AI 智能录入 · 选择图片';
-    content.replaceChildren(
-      h('p', { class: 'muted', text: '选择或拍摄一张备忘录图片，确认图片后再开始 AI 识别。' }),
-      h('p', { class: 'ai-credits-line', text: aiCreditsText(aiState) }),
+    const uploadBox = h(
+      'div',
+      { class: 'ai-upload-box' },
       h(
-        'div',
-        { class: 'ai-upload-box' },
-        h('md-filled-tonal-button', { '@click': () => fileInput.click() }, iconEl({ slot: 'icon', text: 'photo_camera' }), '选择 / 拍照')
-      )
+        'md-filled-tonal-button',
+        { '@click': () => fileInput.click() },
+        iconEl({ slot: 'icon', text: 'photo_camera' }),
+        '选择图片'
+      ),
+      h('div', { class: 'ai-upload-hint', text: '或将图片拖到此处' })
+    );
+    const hasFiles = (event) =>
+      Boolean(event.dataTransfer && Array.from(event.dataTransfer.types || []).includes('Files'));
+    uploadBox.addEventListener('dragenter', (event) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      uploadBox.classList.add('drag-over');
+    });
+    uploadBox.addEventListener('dragover', (event) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+      uploadBox.classList.add('drag-over');
+    });
+    uploadBox.addEventListener('dragleave', (event) => {
+      if (event.relatedTarget && uploadBox.contains(event.relatedTarget)) return;
+      uploadBox.classList.remove('drag-over');
+    });
+    uploadBox.addEventListener('drop', async (event) => {
+      event.preventDefault();
+      uploadBox.classList.remove('drag-over');
+      const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+      await handleFileSelection(file);
+    });
+    content.replaceChildren(
+      h('p', { class: 'muted', text: '选择图片或将图片拖到下方框内，确认图片后再开始 AI 识别。' }),
+      h('p', { class: 'ai-credits-line', text: aiCreditsText(aiState) }),
+      uploadBox
     );
     actions.replaceChildren(
       h('md-text-button', { '@click': () => dlg.close('cancel') }, '取消'),
