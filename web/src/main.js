@@ -81,6 +81,14 @@ function topOpenDialog() {
   return dialogs.length ? dialogs[dialogs.length - 1] : null;
 }
 
+/** Close open dialogs after an actual sidebar action (not collapse / hover). */
+function closeOpenDialogsForSidebarAction() {
+  const dialogs = [...document.querySelectorAll('md-dialog[open]')];
+  if (!dialogs.length) return;
+  if (dialogs.some((dlg) => dlg.hasAttribute('data-locked'))) return;
+  for (const dlg of dialogs.reverse()) dlg.close('cancel');
+}
+
 document.addEventListener(
   'pointerdown',
   (event) => {
@@ -88,6 +96,8 @@ document.addEventListener(
     if (!top) return;
     if (top.hasAttribute('data-locked')) return;
     if (event.composedPath().includes(top)) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest('.sidebar, .side-mobile-flyout')) return;
     top.close('cancel');
   },
   true
@@ -742,6 +752,7 @@ function renderDeviceFailure(panel, brand, err, params) {
 function openProfileDialog() {
   const me = state.me;
   if (!me) return;
+  closeOpenDialogsForSidebarAction();
 
   const classNodes = (me.classIds || [])
     .map((id) => state.classes.find((c) => c.id === id))
@@ -993,6 +1004,7 @@ function openMobileFlyout(anchor, entry, children) {
 
 function navigateTo(view, sub) {
   closeMobileFlyout();
+  closeOpenDialogsForSidebarAction();
   state.view = view;
   if (view === 'duty' && sub) state.duty.view = sub;
   if (view === 'manage' && sub) state.manage.view = sub;
@@ -1166,6 +1178,7 @@ function sidebarFooter() {
       '@click': (e) => {
         const next = cycleTheme();
         e.currentTarget.replaceChildren(iconEl({ text: themeIcon(next) }));
+        closeOpenDialogsForSidebarAction();
       }
     },
     iconEl({ text: themeIcon(getTheme()) })
@@ -1196,6 +1209,7 @@ function sidebarFooter() {
     {
       title: '退出登录',
       '@click': async () => {
+        closeOpenDialogsForSidebarAction();
         await api.logout().catch(() => {});
         state.auth = false;
         state.me = null;
