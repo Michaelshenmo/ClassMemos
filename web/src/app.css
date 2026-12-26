@@ -2418,12 +2418,13 @@ md-icon-button .mi-svg {
   display: flex;
   align-items: center;
   justify-content: center;
-  max-height: 320px;
-  overflow: auto;
+  max-width: 100%;
+  overflow: hidden;
   padding: 10px;
   border: 1px solid var(--md-sys-color-outline-variant);
   border-radius: 14px;
   background: var(--md-sys-color-surface-container);
+  box-sizing: border-box;
 }
 
 .ai-ocr-preview img {
@@ -2432,10 +2433,6 @@ md-icon-button .mi-svg {
   max-height: 300px;
   border-radius: 10px;
   object-fit: contain;
-}
-
-.ai-ocr-preview-small {
-  max-height: 190px;
 }
 
 .ai-ocr-preview-small img {
