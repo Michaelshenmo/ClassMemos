@@ -236,6 +236,13 @@ router.put('/admin/ai-settings', requireAuth, (req, res) => {
     next.aiBaseUrl = baseUrl.slice(0, 500);
   }
   if (body.model !== undefined) next.aiModel = String(body.model || '').trim().slice(0, 200);
+  if (body.maxTokens !== undefined) {
+    const maxTokens = Number(body.maxTokens);
+    next.aiMaxTokens = Math.min(
+      32768,
+      Math.max(256, Math.trunc(Number.isFinite(maxTokens) ? maxTokens : 8192))
+    );
+  }
   if (body.timeoutSeconds !== undefined) {
     const timeout = Number(body.timeoutSeconds);
     next.aiTimeoutSeconds = Math.min(

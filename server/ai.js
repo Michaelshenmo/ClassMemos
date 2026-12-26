@@ -228,6 +228,21 @@ function extractMessageText(data) {
   return '';
 }
 
+function extractReasoningText(data) {
+  const message = data?.choices?.[0]?.message;
+  const reasoning = message?.reasoning_content ?? message?.reasoning;
+  if (typeof reasoning === 'string') return reasoning;
+  if (Array.isArray(reasoning)) {
+    return reasoning
+      .map((part) => {
+        if (typeof part === 'string') return part;
+        return part && typeof part.text === 'string' ? part.text : '';
+      })
+      .join('');
+  }
+  return '';
+}
+
 /** Call an OpenAI-compatible vision endpoint for memo OCR. */
 export async function requestMemoOcr(settings, imageDataUrl) {
   const { provider, baseUrl, model, apiKey } = resolveAiProvider(settings);
@@ -260,6 +275,10 @@ export async function requestMemoOcr(settings, imageDataUrl) {
     180,
     Math.max(10, Math.trunc(Number(settings.aiTimeoutSeconds) || 60))
   );
+  const maxTokens = Math.min(
+    32768,
+    Math.max(256, Math.trunc(Number(settings.aiMaxTokens) || 8192))
+  );
   const timer = setTimeout(() => controller.abort(), timeoutSeconds * 1000);
   let res;
   let rawText = '';
@@ -273,7 +292,7 @@ export async function requestMemoOcr(settings, imageDataUrl) {
       body: JSON.stringify({
         model,
         temperature: 0.1,
-        max_tokens: 2048,
+        max_tokens: maxTokens,
         messages: [
           { role: 'system', content: systemPrompt },
           {
@@ -320,9 +339,10 @@ export async function requestMemoOcr(settings, imageDataUrl) {
     throw new AiError(`AI 服务返回错误：${detail || previewContent(rawText)}`, 502);
   }
   const text = extractMessageText(data);
+  const reasoningText = extractReasoningText(data);
   const finishReason = String(data?.choices?.[0]?.finish_reason || '');
-  const tokens = extractTokens(data, `${systemPrompt}${userPrompt}${text}`);
-  return { text, tokens, finishReason };
+  const tokens = extractTokens(data, `${systemPrompt}${userPrompt}${text}${reasoningText}`);
+  return { text, reasoningText, tokens, finishReason };
 }
 
 export function normalizeOcrResult(rawText, meta = {}) {
@@ -335,8 +355,9 @@ export function normalizeOcrResult(rawText, meta = {}) {
         : '';
   const rawTrimmed = String(rawText || '').trim();
   if (!rawTrimmed) {
+    const reasoningHint = meta.hasReasoning ? '（模型仅返回了推理内容）' : '';
     throw new AiError(
-      `AI 未返回任何文本内容${finishHint}，请检查模型是否支持图片输入或接口响应格式`,
+      `AI 未返回最终文本内容${reasoningHint}${finishHint}，请检查模型是否支持图片输入、输出长度限制或接口响应格式`,
       502
     );
   }

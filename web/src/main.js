@@ -4933,6 +4933,13 @@ function renderAiSettings(main) {
     value: settings.aiModel || '',
     supportingText: '用于图片识别的多模态模型，例如 gpt-4o-mini / qwen-vl-max / glm-4v-flash'
   });
+  const maxTokens = h('md-outlined-text-field', {
+    class: 'field',
+    label: '最大输出 tokens',
+    type: 'number',
+    value: String(settings.aiMaxTokens ?? 8192),
+    supportingText: '范围 256–32768，默认 8192；如出现 finish_reason=length 可适当调大'
+  });
   const timeout = h('md-outlined-text-field', {
     class: 'field',
     label: '请求超时（秒）',
@@ -4962,6 +4969,7 @@ function renderAiSettings(main) {
             baseUrl: baseUrl.value.trim(),
             apiKey: apiKey.value.trim(),
             model: model.value.trim(),
+            maxTokens: Number(maxTokens.value),
             timeoutSeconds: Number(timeout.value)
           });
           state.settings = { ...state.settings, ...data.settings };
@@ -5012,6 +5020,7 @@ function renderAiSettings(main) {
       baseUrl,
       apiKey,
       model,
+      maxTokens,
       timeout,
       h('p', {
         class: 'muted',

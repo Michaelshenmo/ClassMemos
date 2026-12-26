@@ -95,6 +95,7 @@ function defaultDb() {
       aiBaseUrl: '',
       aiApiKey: '',
       aiModel: '',
+      aiMaxTokens: 8192,
       aiTimeoutSeconds: 60,
       timezoneOffset: 480,
       defaultGroupId: null,

@@ -79,7 +79,7 @@ router.post('/ai/ocr-memo', requireAuth, async (req, res) => {
       provider: provider.providerId,
       model: provider.model,
       purpose: 'memo_ocr',
-      rawOutput: String(call.text || '').slice(0, 50000),
+      rawOutput: String(call.text || call.reasoningText || '').slice(0, 50000),
       parsedResult: null,
       memoBefore,
       proposedChanges: null,
@@ -90,7 +90,10 @@ router.post('/ai/ocr-memo', requireAuth, async (req, res) => {
 
     let result;
     try {
-      result = normalizeOcrResult(call.text, { finishReason: call.finishReason });
+      result = normalizeOcrResult(call.text, {
+        finishReason: call.finishReason,
+        hasReasoning: Boolean(String(call.reasoningText || '').trim())
+      });
     } catch (err) {
       if (log) log.error = err.message;
       saveDb(db);
