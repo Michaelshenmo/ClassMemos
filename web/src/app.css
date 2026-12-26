@@ -2428,24 +2428,32 @@ md-icon-button .mi-svg {
 /* ------------------------------- AI OCR ------------------------------- */
 .ai-gradient-button {
   --md-filled-tonal-button-container-color: transparent;
-  --md-filled-tonal-button-label-text-color: #131c2b;
-  --md-filled-tonal-button-hover-label-text-color: #131c2b;
-  --md-filled-tonal-button-focus-label-text-color: #131c2b;
-  --md-filled-tonal-button-pressed-label-text-color: #131c2b;
-  --md-filled-tonal-button-icon-color: #131c2b;
-  --md-filled-tonal-button-hover-icon-color: #131c2b;
-  --md-filled-tonal-button-focus-icon-color: #131c2b;
-  --md-filled-tonal-button-pressed-icon-color: #131c2b;
-  --md-filled-tonal-button-hover-state-layer-color: #131c2b;
-  --app-ripple-color: #131c2b;
+  /* panpan-students themePalette derivation applied to the two seed colors:
+     #97d9e1 -> hsl(186 55%), secondary saturation = 55 * 0.35 = 19%
+     #d9afd9 -> hsl(300 36%), secondary saturation = 36 * 0.35 = 12%
+     Light uses secondary-container tone 90; dark uses tone 25. */
+  --app-ai-gradient-start: hsl(186 19% 90% / 0.85);
+  --app-ai-gradient-end: hsl(300 12% 90% / 0.85);
   border-radius: 12px;
   background: linear-gradient(
     135deg,
-    rgba(151, 217, 225, 0.85) 0%,
-    rgba(217, 175, 217, 0.85) 100%
+    var(--app-ai-gradient-start) 0%,
+    var(--app-ai-gradient-end) 100%
   );
-  color: #131c2b;
+  color: var(--md-sys-color-on-secondary-container);
   box-shadow: 0 2px 6px color-mix(in srgb, var(--md-sys-color-shadow) 12%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .ai-gradient-button {
+    --app-ai-gradient-start: hsl(186 19% 25% / 0.85);
+    --app-ai-gradient-end: hsl(300 12% 25% / 0.85);
+  }
+}
+
+:root[data-theme='dark'] .ai-gradient-button {
+  --app-ai-gradient-start: hsl(186 19% 25% / 0.85);
+  --app-ai-gradient-end: hsl(300 12% 25% / 0.85);
 }
 
 /* Match the 24px icon metrics used by the neighboring Material buttons so the
