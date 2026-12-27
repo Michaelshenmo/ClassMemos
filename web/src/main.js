@@ -1412,11 +1412,18 @@ function renderMemoContent(memo, options = {}) {
               status
             )
           );
+          let savedChecked = Boolean(doneAt);
+          let pending = false;
           checkbox.addEventListener('change', async () => {
             const next = Boolean(checkbox.checked);
-            checkbox.disabled = true;
+            if (pending) {
+              checkbox.checked = savedChecked;
+              return;
+            }
+            pending = true;
             try {
               const timestamp = await options.onToggleCompletion(item, lineIndex, next);
+              savedChecked = next;
               if (next) {
                 status.textContent = `完成时间：${formatDate(timestamp || new Date().toISOString())}`;
                 lineEl.classList.add('done');
@@ -1425,10 +1432,10 @@ function renderMemoContent(memo, options = {}) {
                 lineEl.classList.remove('done');
               }
             } catch (err) {
-              checkbox.checked = !next;
+              checkbox.checked = savedChecked;
               handleError(err);
             } finally {
-              checkbox.disabled = false;
+              pending = false;
             }
           });
           linesWrap.append(lineEl);
