@@ -5377,27 +5377,33 @@ async function renderOAuthSettingsCard() {
   }
 
   const enabledSwitch = h('md-switch', { selected: data.enabled === true });
-  enabledSwitch.addEventListener('change', async () => {
-    const enabled = Boolean(enabledSwitch.selected);
-    enabledSwitch.disabled = true;
-    try {
-      const res = await api.saveOAuthSettings({ enabled });
-      const nextEnabled = res?.enabled === true;
-      state.settings = { ...state.settings, oauthEnabled: nextEnabled };
-      if (state.manage.overview) {
-        state.manage.overview.settings = {
-          ...(state.manage.overview.settings || {}),
-          oauthEnabled: nextEnabled
-        };
+  const save = h(
+    'md-filled-button',
+    {
+      '@click': async () => {
+        const enabled = Boolean(enabledSwitch.selected);
+        save.disabled = true;
+        try {
+          const res = await api.saveOAuthSettings({ enabled });
+          const nextEnabled = res?.enabled === true;
+          state.settings = { ...state.settings, oauthEnabled: nextEnabled };
+          if (state.manage.overview) {
+            state.manage.overview.settings = {
+              ...(state.manage.overview.settings || {}),
+              oauthEnabled: nextEnabled
+            };
+          }
+          toast(nextEnabled ? 'OAuth 2.0 已启用' : 'OAuth 2.0 已关闭');
+          refreshContent();
+        } catch (err) {
+          save.disabled = false;
+          handleError(err);
+        }
       }
-      toast(nextEnabled ? 'OAuth 2.0 已启用' : 'OAuth 2.0 已关闭');
-      refreshContent();
-    } catch (err) {
-      enabledSwitch.selected = !enabled;
-      enabledSwitch.disabled = false;
-      handleError(err);
-    }
-  });
+    },
+    iconEl({ slot: 'icon', text: 'save' }),
+    '保存设置'
+  );
 
   const origin = window.location.origin;
   const endpointRow = (label, url) =>
@@ -5549,22 +5555,26 @@ async function renderOAuthSettingsCard() {
   return h(
     'section',
     { class: 'card' },
+    h('div', { class: 'card-head' }, iconEl({ text: 'shield' }), h('h3', { text: 'OAuth 设置' })),
     h(
       'div',
-      { class: 'card-head' },
-      iconEl({ text: 'shield' }),
-      h('h3', { text: 'OAuth 设置' }),
-      h('div', { class: 'spacer' }),
-      enabledSwitch
+      { class: 'login-settings' },
+      h(
+        'div',
+        { class: 'login-setting-row' },
+        h(
+          'div',
+          {},
+          h('div', { class: 'login-setting-label', text: '启用 OAuth 2.0' }),
+          h('div', {
+            class: 'muted',
+            text: '启用后，第三方应用可通过 OAuth 2.0 授权码模式登录并读取用户基本资料；用户可在个人中心管理已授权应用。'
+          })
+        ),
+        enabledSwitch
+      )
     ),
-    h(
-      'p',
-      {
-        class: 'muted',
-        style: { marginTop: 0 },
-        text: '启用后，第三方应用可通过 OAuth 2.0 授权码模式登录并读取用户基本资料；用户可在个人中心管理已授权应用。'
-      }
-    ),
+    h('div', { class: 'actions', style: { marginTop: '12px' } }, save),
     h(
       'div',
       { class: 'oauth-endpoints' },
