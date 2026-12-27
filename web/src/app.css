@@ -2763,6 +2763,20 @@ md-icon-button .mi-svg {
   margin-left: auto;
 }
 
+.sidebar.collapsed .side-item[data-group-toggle='manage'] .update-dot {
+  position: absolute;
+  top: 3px;
+  right: 6px;
+}
+
+@media (max-width: 900px) {
+  .sidebar .side-item[data-group-toggle='manage'] .update-dot {
+    position: absolute;
+    top: 3px;
+    right: 6px;
+  }
+}
+
 .about-card {
   width: 100%;
   max-width: 760px;
