@@ -71,9 +71,16 @@ export const api = {
     request(`/api/classes/${classId}/memo/items/${itemId}`, { method: 'PUT', body: payload }),
   deleteMemoItem: (classId, itemId) =>
     request(`/api/classes/${classId}/memo/items/${itemId}`, { method: 'DELETE' }),
+  setMemoCompletion: (classId, itemId, completed) =>
+    request(`/api/classes/${classId}/memo/items/${itemId}/completion`, {
+      method: 'PUT',
+      body: { completed }
+    }),
   saveMemoNote: (classId, note) =>
     request(`/api/classes/${classId}/memo/note`, { method: 'PUT', body: { note } }),
   history: (classId, params) => request(`/api/classes/${classId}/history${qs(params)}`),
+  historyCompletions: (classId, id) =>
+    request(`/api/classes/${classId}/history/${id}/completions`),
   updateHistory: (classId, id, payload) =>
     request(`/api/classes/${classId}/history/${id}`, { method: 'PUT', body: payload }),
   deleteHistory: (classId, id) => request(`/api/classes/${classId}/history/${id}`, { method: 'DELETE' }),

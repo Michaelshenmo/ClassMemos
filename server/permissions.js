@@ -12,6 +12,7 @@ export const PERMISSION_GROUPS = [
       { key: 'memo.view_today', label: '允许查看今日备忘录' },
       { key: 'memo.edit_today', label: '允许编辑今日备忘录', need: 'memo.view_today' },
       { key: 'memo.view_history', label: '允许查看历史备忘录' },
+      { key: 'memo.view_completions', label: '允许查看学生完成情况', need: 'memo.view_history' },
       { key: 'memo.edit_history', label: '允许编辑历史备忘录', need: 'memo.view_history' },
       { key: 'memo.delete_history', label: '允许删除历史备忘录', need: 'memo.edit_history' }
     ]

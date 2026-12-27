@@ -449,6 +449,36 @@ md-icon-button {
   color: var(--md-sys-color-on-surface);
 }
 
+.memo-item-completable {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.memo-item-completable.memo-item-done {
+  border-color: color-mix(in srgb, var(--md-sys-color-primary) 45%, var(--md-sys-color-outline-variant));
+}
+
+.memo-item-check {
+  flex: 0 0 auto;
+  padding-top: 2px;
+}
+
+.memo-item-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.memo-completion-time {
+  margin-top: 8px;
+  color: var(--md-sys-color-primary);
+  font-size: 0.8rem;
+}
+
+.memo-completion-time:empty {
+  display: none;
+}
+
 .memo-note {
   margin-top: 16px;
   padding: 14px 16px;
@@ -2691,6 +2721,163 @@ md-icon-button .mi-svg {
 
 .group-attribute-field md-outlined-text-field {
   width: 100%;
+}
+
+/* ------------------------- Historical memo completions ------------------------- */
+.completion-dialog {
+  width: 100%;
+  min-width: min(560px, 84vw);
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.completion-dialog-content {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.completion-dialog-body {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.completion-student-list {
+  display: grid;
+  gap: 8px;
+  max-height: min(52vh, 430px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.completion-student-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 12px;
+  background: var(--md-sys-color-surface-container);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.completion-student-row:hover {
+  background: var(--md-sys-color-surface-container-high);
+  border-color: var(--md-sys-color-primary);
+}
+
+.completion-student-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.completion-student-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.completion-student-id {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.82rem;
+}
+
+.completion-student-count {
+  flex-shrink: 0;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.completion-student-count.all-done {
+  color: var(--md-sys-color-primary);
+  font-weight: 600;
+}
+
+.completion-detail-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.completion-detail-student {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.completion-detail-name {
+  font-weight: 600;
+}
+
+.completion-detail-list {
+  display: grid;
+  gap: 10px;
+  max-height: min(52vh, 430px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.completion-detail-item {
+  padding: 12px 14px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 12px;
+  background: var(--md-sys-color-surface-container);
+}
+
+.completion-detail-item.done {
+  border-color: color-mix(in srgb, var(--md-sys-color-primary) 45%, var(--md-sys-color-outline-variant));
+}
+
+.completion-detail-item-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.completion-detail-item-head .memo-subject {
+  flex: 1;
+  min-width: 0;
+}
+
+.completion-detail-status {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.completion-detail-status.done {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.completion-detail-status.todo {
+  background: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.completion-detail-time {
+  margin-top: 8px;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.8rem;
 }
 
 /* ------------------------------- AI usage logs ------------------------------- */

@@ -314,6 +314,23 @@ function migrateLegacyRoles(db) {
     }
   }
 
+  // Every memo item needs a stable id so per-user completion records can be
+  // attached to it and survive archiving into the history list.
+  for (const memo of [...(db.memos || []), ...(db.historyMemos || [])]) {
+    if (!memo || typeof memo !== 'object') continue;
+    if (!Array.isArray(memo.items)) {
+      memo.items = [];
+      changed = true;
+      continue;
+    }
+    for (const item of memo.items) {
+      if (item && typeof item === 'object' && !item.id) {
+        item.id = newId('item');
+        changed = true;
+      }
+    }
+  }
+
   return changed;
 }
 

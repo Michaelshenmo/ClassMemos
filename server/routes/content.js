@@ -41,6 +41,55 @@ function findClass(db, classId) {
   return db.classes.find((cls) => cls.id === classId) || null;
 }
 
+/* --------------------------- Completion helpers --------------------------- */
+
+function userCompletionsFor(memo, userId) {
+  const raw = memo && memo.completions && memo.completions[userId];
+  if (!raw || typeof raw !== 'object') return {};
+  const out = {};
+  for (const item of memo.items || []) {
+    if (!item || !item.id) continue;
+    const completedAt = raw[item.id];
+    if (typeof completedAt === 'string' && completedAt) out[item.id] = completedAt;
+  }
+  return out;
+}
+
+function pruneCompletions(memo) {
+  if (!memo || !memo.completions || typeof memo.completions !== 'object') return;
+  const itemIds = new Set((memo.items || []).map((item) => item && item.id).filter(Boolean));
+  for (const [userId, map] of Object.entries(memo.completions)) {
+    if (!map || typeof map !== 'object') {
+      delete memo.completions[userId];
+      continue;
+    }
+    for (const itemId of Object.keys(map)) {
+      if (!itemIds.has(itemId)) delete map[itemId];
+    }
+    if (!Object.keys(map).length) delete memo.completions[userId];
+  }
+}
+
+function classStudents(db, classId) {
+  return (db.users || [])
+    .filter((user) => {
+      if (!user || user.isRoot) return false;
+      const group = (db.groups || []).find((g) => g.id === user.groupId);
+      const ids = new Set([...(user.classIds || []), ...((group && group.defaultClassIds) || [])]);
+      return ids.has(classId);
+    })
+    .map((user) => ({
+      id: user.id,
+      username: user.username,
+      displayName: user.displayName || user.username
+    }))
+    .sort(
+      (a, b) =>
+        String(a.displayName).localeCompare(String(b.displayName), 'zh-CN') ||
+        String(a.username).localeCompare(String(b.username), 'zh-CN')
+    );
+}
+
 function guardClass(req, res) {
   const db = loadDb();
   const cls = findClass(db, req.params.classId);
@@ -73,7 +122,11 @@ router.get('/classes/:classId/memo', requireAuth, (req, res) => {
   }
   const today = dateKey();
   const memo = ctx.db.memos.find((m) => m.classId === ctx.cls.id && m.date === today) || null;
-  res.json({ date: today, memo: serializeMemo(memo) });
+  res.json({
+    date: today,
+    memo: serializeMemo(memo),
+    completions: userCompletionsFor(memo, req.user.id)
+  });
 });
 
 router.put('/classes/:classId/memo', requireAuth, (req, res) => {
@@ -107,6 +160,7 @@ router.put('/classes/:classId/memo', requireAuth, (req, res) => {
   if (memo) {
     memo.items = items;
     memo.note = note;
+    pruneCompletions(memo);
     memo.authorId = req.user.id;
     memo.authorName = req.user.displayName || req.user.username;
     memo.updatedAt = now;
@@ -241,6 +295,7 @@ router.delete('/classes/:classId/memo/items/:itemId', requireAuth, (req, res) =>
     return;
   }
   memo.items.splice(index, 1);
+  pruneCompletions(memo);
   if (!memo.items.length && !memo.note) {
     ctx.db.memos = ctx.db.memos.filter((m) => m.id !== memo.id);
     saveDb(ctx.db);
@@ -277,6 +332,48 @@ router.put('/classes/:classId/memo/note', requireAuth, (req, res) => {
   res.json({ ok: true, memo: serializeMemo(memo) });
 });
 
+/* ------------------------- Personal assignment state ------------------------ */
+
+router.put('/classes/:classId/memo/items/:itemId/completion', requireAuth, (req, res) => {
+  const ctx = guardClass(req, res);
+  if (!ctx) return;
+  if (!permsOf(ctx.db, req).has('memo.view_today')) {
+    res.status(403).json({ error: '无权查看今日备忘录' });
+    return;
+  }
+  const memo = findTodayMemo(ctx.db, ctx.cls.id);
+  if (!memo) {
+    res.status(404).json({ error: '今日备忘录不存在' });
+    return;
+  }
+  const item = (memo.items || []).find((it) => it && it.id === req.params.itemId);
+  if (!item) {
+    res.status(404).json({ error: '该科目不存在' });
+    return;
+  }
+  if (!memo.completions || typeof memo.completions !== 'object') memo.completions = {};
+  const userId = req.user.id;
+  const completed = Boolean(req.body?.completed);
+  let completedAt = null;
+  if (completed) {
+    if (!memo.completions[userId] || typeof memo.completions[userId] !== 'object') {
+      memo.completions[userId] = {};
+    }
+    completedAt = memo.completions[userId][item.id] || new Date().toISOString();
+    memo.completions[userId][item.id] = completedAt;
+  } else if (memo.completions[userId] && typeof memo.completions[userId] === 'object') {
+    delete memo.completions[userId][item.id];
+    if (!Object.keys(memo.completions[userId]).length) delete memo.completions[userId];
+  }
+  saveDb(ctx.db);
+  res.json({
+    ok: true,
+    itemId: item.id,
+    completed,
+    completedAt: completed ? completedAt : null
+  });
+});
+
 /* --------------------------------- History --------------------------------- */
 
 router.get('/classes/:classId/history', requireAuth, (req, res) => {
@@ -303,6 +400,33 @@ router.get('/classes/:classId/history', requireAuth, (req, res) => {
   res.json({ items, page, pageSize, total });
 });
 
+router.get('/classes/:classId/history/:id/completions', requireAuth, (req, res) => {
+  const ctx = guardClass(req, res);
+  if (!ctx) return;
+  const perms = permsOf(ctx.db, req);
+  if (!perms.has('memo.view_history')) {
+    res.status(403).json({ error: '无权查看历史备忘录' });
+    return;
+  }
+  if (!perms.has('memo.view_completions')) {
+    res.status(403).json({ error: '无权查看学生完成情况' });
+    return;
+  }
+  const memo = ctx.db.historyMemos.find((m) => m.id === req.params.id && m.classId === ctx.cls.id);
+  if (!memo) {
+    res.status(404).json({ error: '历史备忘录不存在' });
+    return;
+  }
+  const items = (memo.items || [])
+    .filter((item) => item && item.id)
+    .map((item) => ({ id: item.id, subject: item.subject || '', content: item.content || '' }));
+  const students = classStudents(ctx.db, ctx.cls.id).map((student) => ({
+    ...student,
+    completions: userCompletionsFor(memo, student.id)
+  }));
+  res.json({ memoId: memo.id, date: memo.date, items, students });
+});
+
 router.put('/classes/:classId/history/:id', requireAuth, (req, res) => {
   const ctx = guardClass(req, res);
   if (!ctx) return;
@@ -326,6 +450,7 @@ router.put('/classes/:classId/history/:id', requireAuth, (req, res) => {
   }
   memo.items = items;
   memo.note = note;
+  pruneCompletions(memo);
   memo.updatedAt = new Date().toISOString();
   memo.editedBy = req.user.id;
   saveDb(ctx.db);
