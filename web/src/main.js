@@ -170,6 +170,7 @@ const state = {
   announcementPolling: false,
   importantDialogOpen: false,
   update: { hasUpdate: false, latestVersion: '', latestTag: '', latestUrl: '', latestName: '', checked: false, error: null },
+  updateTimer: null,
   duty: {
     view: 'display',
     date: '',
@@ -6281,6 +6282,51 @@ async function refreshUpdateStatus({ force = false } = {}) {
   }
 }
 
+const UPDATE_POLL_INTERVAL_MS = 30 * 60 * 1000;
+
+function startUpdatePolling() {
+  if (state.updateTimer) clearInterval(state.updateTimer);
+  state.updateTimer = setInterval(() => {
+    if (!state.auth || document.hidden) return;
+    void refreshUpdateStatus({ force: true });
+  }, UPDATE_POLL_INTERVAL_MS);
+}
+
+function attachSmoothHeight(wrap, content) {
+  if (!wrap || !content) return;
+  let current = 0;
+  let frame = 0;
+  const resize = () => {
+    if (!wrap.isConnected) {
+      observer.disconnect();
+      return;
+    }
+    const next = content.scrollHeight;
+    if (!current) {
+      current = next;
+      wrap.style.height = `${next}px`;
+      requestAnimationFrame(() => {
+        if (wrap.isConnected) wrap.classList.add('ready');
+      });
+      return;
+    }
+    if (next === current) return;
+    wrap.style.height = `${current}px`;
+    wrap.getBoundingClientRect();
+    current = next;
+    wrap.style.height = `${next}px`;
+  };
+  const observer = new ResizeObserver(() => {
+    if (frame) cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      resize();
+    });
+  });
+  observer.observe(content);
+  resize();
+}
+
 function frontendBuildInfo() {
   return {
     version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '未知',
@@ -6302,7 +6348,6 @@ async function renderAbout(main) {
   const frontend = frontendBuildInfo();
   const backend = data.backend || {};
   const githubUrl = data.githubUrl || 'https://github.com/Michaelshenmo/ClassMemos';
-  const latest = data.latestRelease || null;
   const metaRow = (label, value) =>
     h(
       'div',
@@ -6312,6 +6357,83 @@ async function renderAbout(main) {
     );
 
   const updateBody = h('div', { class: 'about-update-body' });
+  const updateWrap = h('div', { class: 'about-update-body-wrap' }, updateBody);
+  let lastAboutData = data;
+
+  const renderUpdateBody = (info) => {
+    const latestRelease = info?.latestRelease || null;
+    const nodes = [];
+    if (info?.updateError) {
+      nodes.push(
+        h(
+          'div',
+          {
+            class: 'about-update-banner error',
+            title: info.updateError
+          },
+          iconEl({ text: 'close' }),
+          h('span', {
+            text: `更新检查失败，请重试${info.updateError ? `：${info.updateError}` : ''}`
+          })
+        )
+      );
+    } else if (info?.hasUpdate && latestRelease) {
+      nodes.push(
+        h(
+          'div',
+          { class: 'about-update-banner available' },
+          iconEl({ text: 'rocket_launch' }),
+          h(
+            'div',
+            { class: 'about-update-text' },
+            h('strong', { text: `发现新版本 v${latestRelease.version || latestRelease.tag}` }),
+            latestRelease.name
+              ? h('div', { class: 'about-update-sub', text: latestRelease.name })
+              : null
+          ),
+          h('div', { class: 'spacer' }),
+          h('a', {
+            class: 'about-release-link',
+            href: latestRelease.url || `${githubUrl}/releases`,
+            target: '_blank',
+            rel: 'noopener noreferrer',
+            text: '查看 Release'
+          })
+        )
+      );
+    } else if (latestRelease) {
+      nodes.push(
+        h(
+          'div',
+          { class: 'about-update-banner up-to-date' },
+          iconEl({ text: 'check' }),
+          h('span', { text: '当前已是最新版本' })
+        )
+      );
+    }
+    if (latestRelease) {
+      nodes.push(
+        h('p', {
+          class: 'muted',
+          style: { margin: '10px 0 0' },
+          text: `最新 Release：${latestRelease.name || latestRelease.tag || latestRelease.version}${
+            latestRelease.publishedAt ? ` · 发布于 ${formatDate(latestRelease.publishedAt)}` : ''
+          }`
+        })
+      );
+    }
+    if (info?.checkedAt) {
+      nodes.push(
+        h('p', {
+          class: 'muted',
+          style: { margin: '4px 0 0' },
+          text: `最近检查：${formatDate(info.checkedAt)}`
+        })
+      );
+    }
+    updateBody.replaceChildren(...nodes);
+  };
+
   const checkButton = h(
     'md-outlined-button',
     {
@@ -6327,8 +6449,17 @@ async function renderAbout(main) {
         if (existingBanner) existingBanner.replaceWith(loadingBanner);
         else updateBody.prepend(loadingBanner);
         try {
-          await refreshUpdateStatus({ force: true });
-          refreshContent();
+          const next = await refreshUpdateStatus({ force: true });
+          if (next) {
+            lastAboutData = next;
+            renderUpdateBody(next);
+          } else {
+            renderUpdateBody({
+              ...lastAboutData,
+              updateError: state.update?.error || '网络请求失败',
+              checkedAt: new Date().toISOString()
+            });
+          }
         } finally {
           checkButton.disabled = false;
         }
@@ -6337,72 +6468,7 @@ async function renderAbout(main) {
     iconEl({ slot: 'icon', text: 'refresh' }),
     '检查更新'
   );
-  if (data.updateError) {
-    updateBody.append(
-      h(
-        'div',
-        {
-          class: 'about-update-banner error',
-          title: data.updateError
-        },
-        iconEl({ text: 'close' }),
-        h('span', {
-          text: `更新检查失败，请重试${data.updateError ? `：${data.updateError}` : ''}`
-        })
-      )
-    );
-  } else if (data.hasUpdate && latest) {
-    updateBody.append(
-      h(
-        'div',
-        { class: 'about-update-banner available' },
-        iconEl({ text: 'rocket_launch' }),
-        h(
-          'div',
-          { class: 'about-update-text' },
-          h('strong', { text: `发现新版本 v${latest.version || latest.tag}` }),
-          latest.name ? h('div', { class: 'about-update-sub', text: latest.name }) : null
-        ),
-        h('div', { class: 'spacer' }),
-        h('a', {
-          class: 'about-release-link',
-          href: latest.url || `${githubUrl}/releases`,
-          target: '_blank',
-          rel: 'noopener noreferrer',
-          text: '查看 Release'
-        })
-      )
-    );
-  } else if (latest) {
-    updateBody.append(
-      h(
-        'div',
-        { class: 'about-update-banner up-to-date' },
-        iconEl({ text: 'check' }),
-        h('span', { text: '当前已是最新版本' })
-      )
-    );
-  }
-  if (latest) {
-    updateBody.append(
-      h('p', {
-        class: 'muted',
-        style: { margin: '10px 0 0' },
-        text: `最新 Release：${latest.name || latest.tag || latest.version}${
-          latest.publishedAt ? ` · 发布于 ${formatDate(latest.publishedAt)}` : ''
-        }`
-      })
-    );
-  }
-  if (data.checkedAt) {
-    updateBody.append(
-      h('p', {
-        class: 'muted',
-        style: { margin: '4px 0 0' },
-        text: `最近检查：${formatDate(data.checkedAt)}`
-      })
-    );
-  }
+  renderUpdateBody(data);
 
   main.append(
     h(
@@ -6454,10 +6520,11 @@ async function renderAbout(main) {
           h('div', { class: 'spacer' }),
           checkButton
         ),
-        updateBody
+        updateWrap
       )
     )
   );
+  attachSmoothHeight(updateWrap, updateBody);
 }
 
 async function renderViewInto(host) {
@@ -6606,6 +6673,7 @@ async function afterLogin() {
   chooseClass();
   await render();
   void refreshUpdateStatus();
+  startUpdatePolling();
   await refreshAnnouncements({ popup: true });
 }
 
@@ -6638,6 +6706,7 @@ async function boot() {
     chooseClass();
     await render();
     void refreshUpdateStatus();
+    startUpdatePolling();
     await refreshAnnouncements({ popup: true });
   } catch (err) {
     if (isRequestFailure(err)) {

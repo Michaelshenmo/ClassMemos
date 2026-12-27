@@ -2865,6 +2865,20 @@ md-icon-button .mi-svg {
   margin-bottom: 10px;
 }
 
+.about-update-body-wrap {
+  overflow: hidden;
+}
+
+.about-update-body-wrap.ready {
+  transition: height 0.28s cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .about-update-body-wrap.ready {
+    transition: none;
+  }
+}
+
 .about-update-head h4 {
   margin: 0;
   font-size: 0.96rem;
