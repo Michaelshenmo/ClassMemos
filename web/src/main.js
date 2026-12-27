@@ -1040,6 +1040,7 @@ const NAV_MENU = [
       { key: 'manage', sub: 'groups', label: '用户组管理', icon: 'groups', perm: 'admin.edit_groups_of_all' },
       { key: 'manage', sub: 'classes', label: '班级管理', icon: 'school', perm: 'admin.view_classes' },
       { key: 'manage', sub: 'login', label: '登录设置', icon: 'login', perm: 'admin.edit_settings' },
+      { key: 'manage', sub: 'oauth', label: 'OAuth 设置', icon: 'shield', perm: 'admin.edit_settings' },
       { key: 'manage', sub: 'ai', label: 'AI设置', icon: 'smart_toy', perm: 'admin.edit_ai_settings' },
       { key: 'manage', sub: 'ai-logs', label: 'AI使用记录', icon: 'history', perm: 'admin.edit_ai_settings' },
       { key: 'manage', sub: 'settings', label: '系统设置', icon: 'settings', perm: 'admin.edit_settings' }
@@ -4270,18 +4271,20 @@ async function renderManage(main) {
     groups: can('admin.edit_groups_of_all'),
     classes: can('admin.view_classes'),
     login: can('admin.edit_settings'),
+    oauth: can('admin.edit_settings'),
     ai: can('admin.edit_ai_settings'),
     'ai-logs': can('admin.edit_ai_settings'),
     settings: can('admin.edit_settings')
   };
   if (!allowed[state.manage.view]) {
-    state.manage.view = ['users', 'groups', 'classes', 'login', 'ai', 'ai-logs', 'settings'].find((v) => allowed[v]) || 'users';
+    state.manage.view = ['users', 'groups', 'classes', 'login', 'oauth', 'ai', 'ai-logs', 'settings'].find((v) => allowed[v]) || 'users';
   }
 
   if (state.manage.view === 'users') await renderUsers(main);
   else if (state.manage.view === 'groups') await renderGroups(main);
   else if (state.manage.view === 'classes') renderClasses(main);
-  else if (state.manage.view === 'login') await renderLoginSettings(main);
+  else if (state.manage.view === 'login') renderLoginSettings(main);
+  else if (state.manage.view === 'oauth') main.append(await renderOAuthSettingsCard());
   else if (state.manage.view === 'ai') renderAiSettings(main);
   else if (state.manage.view === 'ai-logs') await renderAiLogs(main);
   else renderSettings(main);
@@ -5584,7 +5587,7 @@ async function renderOAuthSettingsCard() {
   );
 }
 
-async function renderLoginSettings(main) {
+function renderLoginSettings(main) {
   const settings = state.manage.overview?.settings || state.settings || {};
   const pwdSwitch = h('md-switch', { selected: settings.allowPasswordLogin !== false });
   const deviceSwitch = h('md-switch', { selected: settings.allowDeviceLogin !== false });
@@ -5647,7 +5650,6 @@ async function renderLoginSettings(main) {
       h('div', { class: 'actions', style: { marginTop: '16px' } }, save)
     )
   );
-  main.append(await renderOAuthSettingsCard());
 }
 
 function renderAiSettings(main) {
