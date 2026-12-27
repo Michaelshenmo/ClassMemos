@@ -2872,6 +2872,11 @@ md-icon-button .mi-svg {
   border: 1px solid var(--md-sys-color-outline-variant);
 }
 
+.about-update-banner.error {
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+}
+
 .about-update-banner.loading md-circular-progress {
   --md-circular-progress-size: 24px;
   --md-circular-progress-active-indicator-width: 12.5;

@@ -6337,7 +6337,19 @@ async function renderAbout(main) {
     iconEl({ slot: 'icon', text: 'refresh' }),
     '检查更新'
   );
-  if (data.hasUpdate && latest) {
+  if (data.updateError) {
+    updateBody.append(
+      h(
+        'div',
+        {
+          class: 'about-update-banner error',
+          title: data.updateError
+        },
+        iconEl({ text: 'close' }),
+        h('span', { text: '更新检查失败，请重试' })
+      )
+    );
+  } else if (data.hasUpdate && latest) {
     updateBody.append(
       h(
         'div',
@@ -6377,23 +6389,6 @@ async function renderAbout(main) {
         text: `最新 Release：${latest.name || latest.tag || latest.version}${
           latest.publishedAt ? ` · 发布于 ${formatDate(latest.publishedAt)}` : ''
         }`
-      })
-    );
-  } else if (data.updateError) {
-    updateBody.append(
-      h('p', {
-        class: 'muted',
-        style: { margin: '10px 0 0' },
-        text: `无法检查更新：${data.updateError}`
-      })
-    );
-  }
-  if (data.updateError && latest) {
-    updateBody.append(
-      h('p', {
-        class: 'muted',
-        style: { margin: '4px 0 0' },
-        text: `本次检查更新失败：${data.updateError}`
       })
     );
   }
