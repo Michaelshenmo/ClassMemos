@@ -1041,8 +1041,8 @@ const NAV_MENU = [
       { key: 'manage', sub: 'classes', label: '班级管理', icon: 'school', perm: 'admin.view_classes' },
       { key: 'manage', sub: 'login', label: '登录设置', icon: 'login', perm: 'admin.edit_login_settings' },
       { key: 'manage', sub: 'oauth', label: 'OAuth 设置', icon: 'shield', perm: 'admin.edit_oauth_settings' },
-      { key: 'manage', sub: 'ai', label: 'AI设置', icon: 'smart_toy', perm: 'admin.edit_ai_settings' },
-      { key: 'manage', sub: 'ai-logs', label: 'AI使用记录', icon: 'history', perm: 'admin.view_ai_logs' },
+      { key: 'manage', sub: 'ai', label: 'AI 设置', icon: 'smart_toy', perm: 'admin.edit_ai_settings' },
+      { key: 'manage', sub: 'ai-logs', label: 'AI 使用记录', icon: 'history', perm: 'admin.view_ai_logs' },
       { key: 'manage', sub: 'settings', label: '系统设置', icon: 'settings', perm: 'admin.edit_settings' }
     ]
   }
@@ -5393,7 +5393,7 @@ async function renderOAuthSettingsCard() {
               oauthEnabled: nextEnabled
             };
           }
-          toast(nextEnabled ? 'OAuth 2.0 已启用' : 'OAuth 2.0 已关闭');
+          toast('OAuth 设置已保存');
           refreshContent();
         } catch (err) {
           save.disabled = false;
