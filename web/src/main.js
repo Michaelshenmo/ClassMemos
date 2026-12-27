@@ -5319,14 +5319,7 @@ async function renderAiLogs(main) {
       { class: 'card-head' },
       iconEl({ text: 'smart_toy' }),
       h('h3', { text: 'AI 使用记录' }),
-      h('span', { class: 'count-pill', text: `${state.manage.aiLogs.total} 条` }),
-      h('div', { class: 'spacer' }),
-      h(
-        'md-outlined-button',
-        { '@click': () => refreshContent() },
-        iconEl({ slot: 'icon', text: 'refresh' }),
-        '刷新'
-      )
+      h('span', { class: 'count-pill', text: `${state.manage.aiLogs.total} 条` })
     ),
     h('p', {
       class: 'muted',
