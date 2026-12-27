@@ -6408,7 +6408,8 @@ async function boot() {
  * waiting for the expand animation to finish. Only one ripple is created per
  * press, including WebViews that synthesize a mouse event after a touch.
  */
-const RIPPLE_TARGETS = '.side-item, .side-sub-item, .user-chip, .history-head, .completion-student-row';
+const RIPPLE_TARGETS =
+  '.side-item, .side-sub-item, .user-chip, .history-head, .completion-student-row, .announcement';
 const MATERIAL_RIPPLE_TARGETS =
   'md-filled-button, md-filled-tonal-button, md-outlined-button, md-text-button, md-icon-button';
 const activeRipples = new Map();
@@ -6538,6 +6539,7 @@ document.addEventListener('pointerdown', (event) => {
   ) {
     return;
   }
+  if (host.matches('.announcement') && target.closest('md-icon-button, button')) return;
 
   const now = performance.now();
   const lastTouch = recentTouches.get(host);

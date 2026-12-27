@@ -593,12 +593,18 @@ md-icon-button {
 
 /* ------------------------------- Announcements ------------------------------- */
 .announcement {
+  position: relative;
   border: 1px solid var(--md-sys-color-outline-variant);
   border-left: 4px solid var(--md-sys-color-primary);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--md-sys-color-surface-container);
   padding: 16px 18px;
   margin-bottom: 12px;
+}
+
+.announcement > :not(.ripple-container) {
+  position: relative;
+  z-index: 1;
 }
 
 .announcement-head {
@@ -657,6 +663,7 @@ md-icon-button {
 
 .announcement:hover {
   background: var(--md-sys-color-surface-container-high);
+  border-color: var(--md-sys-color-primary);
 }
 
 .announcement.unread {
