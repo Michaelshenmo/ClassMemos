@@ -115,6 +115,27 @@ function classStudents(db, classId) {
     );
 }
 
+function completionPayload(db, classId, memo) {
+  const items = (memo.items || [])
+    .filter((item) => item && item.id)
+    .map((item) => ({
+      id: item.id,
+      subject: item.subject || '',
+      content: item.content || '',
+      lines: parseContentLines(item.content).map((line, index) => ({
+        index,
+        homework: line.homework,
+        key: line.homework ? completionKey(item.id, index) : null,
+        text: line.text
+      }))
+    }));
+  const students = classStudents(db, classId).map((student) => ({
+    ...student,
+    completions: userCompletionsFor(memo, student.id)
+  }));
+  return { memoId: memo.id, date: memo.date, items, students };
+}
+
 function guardClass(req, res) {
   const db = loadDb();
   const cls = findClass(db, req.params.classId);
@@ -410,6 +431,26 @@ router.put('/classes/:classId/memo/items/:itemId/completion', requireAuth, (req,
   });
 });
 
+router.get('/classes/:classId/memo/completions', requireAuth, (req, res) => {
+  const ctx = guardClass(req, res);
+  if (!ctx) return;
+  const perms = permsOf(ctx.db, req);
+  if (!perms.has('memo.view_completions')) {
+    res.status(403).json({ error: '无权查看学生完成情况' });
+    return;
+  }
+  if (!perms.has('memo.view_today')) {
+    res.status(403).json({ error: '无权查看今日备忘录' });
+    return;
+  }
+  const memo = findTodayMemo(ctx.db, ctx.cls.id);
+  if (!memo) {
+    res.status(404).json({ error: '今日备忘录不存在' });
+    return;
+  }
+  res.json(completionPayload(ctx.db, ctx.cls.id, memo));
+});
+
 /* --------------------------------- History --------------------------------- */
 
 router.get('/classes/:classId/history', requireAuth, (req, res) => {
@@ -453,24 +494,7 @@ router.get('/classes/:classId/history/:id/completions', requireAuth, (req, res) 
     res.status(404).json({ error: '历史备忘录不存在' });
     return;
   }
-  const items = (memo.items || [])
-    .filter((item) => item && item.id)
-    .map((item) => ({
-      id: item.id,
-      subject: item.subject || '',
-      content: item.content || '',
-      lines: parseContentLines(item.content).map((line, index) => ({
-        index,
-        homework: line.homework,
-        key: line.homework ? completionKey(item.id, index) : null,
-        text: line.text
-      }))
-    }));
-  const students = classStudents(ctx.db, ctx.cls.id).map((student) => ({
-    ...student,
-    completions: userCompletionsFor(memo, student.id)
-  }));
-  res.json({ memoId: memo.id, date: memo.date, items, students });
+  res.json(completionPayload(ctx.db, ctx.cls.id, memo));
 });
 
 router.put('/classes/:classId/history/:id', requireAuth, (req, res) => {

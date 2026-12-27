@@ -2189,8 +2189,49 @@ async function renderToday(main) {
   state.today = data;
   const memo = data.memo;
   const canEdit = can('memo.edit_today');
+  const canViewCompletions = can('memo.view_completions');
   const ai = state.me?.ai;
   const canAiOcr = canEdit && ai?.enabled === true && ai?.allowed === true;
+  const headerActions = [];
+  if (canEdit) {
+    if (canAiOcr) {
+      headerActions.push(
+        h(
+          'md-filled-tonal-button',
+          {
+            class: 'ai-ocr-trigger ai-gradient-button',
+            '@click': () => openAiOcrDialog()
+          },
+          iconEl({ slot: 'icon', text: 'smart_toy' }),
+          '识别图片'
+        )
+      );
+    }
+    headerActions.push(
+      h(
+        'md-filled-tonal-button',
+        { '@click': () => openMemoItemDialog(null) },
+        iconEl({ slot: 'icon', text: 'add' }),
+        '添加科目'
+      ),
+      h(
+        'md-outlined-button',
+        { '@click': () => openMemoNoteDialog() },
+        iconEl({ slot: 'icon', text: 'edit_note' }),
+        '编辑备注'
+      )
+    );
+  }
+  if (canViewCompletions && memo) {
+    headerActions.push(
+      h(
+        'md-outlined-button',
+        { '@click': () => openTodayCompletionsDialog(memo) },
+        iconEl({ slot: 'icon', text: 'fact_check' }),
+        '完成情况'
+      )
+    );
+  }
 
   const header = h(
     'div',
@@ -2198,35 +2239,7 @@ async function renderToday(main) {
     iconEl({ text: 'today' }),
     h('h3', { text: `${cls.name} · 今日备忘录` }),
     h('div', { class: 'spacer' }),
-    canEdit
-      ? h(
-          'div',
-          { class: 'actions' },
-          canAiOcr
-            ? h(
-                'md-filled-tonal-button',
-                {
-                  class: 'ai-ocr-trigger ai-gradient-button',
-                  '@click': () => openAiOcrDialog()
-                },
-                iconEl({ slot: 'icon', text: 'smart_toy' }),
-                '识别图片'
-              )
-            : null,
-          h(
-            'md-filled-tonal-button',
-            { '@click': () => openMemoItemDialog(null) },
-            iconEl({ slot: 'icon', text: 'add' }),
-            '添加科目'
-          ),
-          h(
-            'md-outlined-button',
-            { '@click': () => openMemoNoteDialog() },
-            iconEl({ slot: 'icon', text: 'edit_note' }),
-            '编辑备注'
-          )
-        )
-      : null
+    headerActions.length ? h('div', { class: 'actions' }, ...headerActions) : null
   );
 
   const card = h('section', { class: 'card' }, header);
@@ -2390,9 +2403,7 @@ function historyRow(memo) {
   return row;
 }
 
-function openHistoryCompletionsDialog(memo) {
-  const cls = currentClass();
-  if (!cls) return;
+function openCompletionsDialog(memo, loadCompletions) {
   const body = h('div', { class: 'completion-dialog-body' }, loadingBlock('正在加载完成情况'));
   const dlg = h(
     'md-dialog',
@@ -2409,8 +2420,7 @@ function openHistoryCompletionsDialog(memo) {
   dlg.addEventListener('closed', () => dlg.remove());
   dlg.show();
 
-  api
-    .historyCompletions(cls.id, memo.id)
+  loadCompletions()
     .then((data) => {
       const items = data.items || [];
       const students = data.students || [];
@@ -2592,6 +2602,18 @@ function openHistoryCompletionsDialog(memo) {
       );
       toast(err?.message || '加载完成情况失败', true);
     });
+}
+
+function openHistoryCompletionsDialog(memo) {
+  const cls = currentClass();
+  if (!cls) return;
+  openCompletionsDialog(memo, () => api.historyCompletions(cls.id, memo.id));
+}
+
+function openTodayCompletionsDialog(memo) {
+  const cls = currentClass();
+  if (!cls) return;
+  openCompletionsDialog(memo, () => api.todayCompletions(cls.id));
 }
 
 async function renderHistory(main) {
@@ -4876,12 +4898,22 @@ function openGroupDialog(existing) {
   );
   const switches = {};
 
+  function prerequisitesOf(p) {
+    return [p.need, ...(p.alsoNeed || [])].filter(Boolean);
+  }
+
   function descendantsOf(key) {
     return allPerms.filter((p) => {
-      let cur = p;
-      while (cur && cur.need) {
-        if (cur.need === key) return true;
-        cur = permMap[cur.need];
+      const queue = [p];
+      const seen = new Set();
+      while (queue.length) {
+        const cur = queue.shift();
+        if (!cur || seen.has(cur.key)) continue;
+        seen.add(cur.key);
+        for (const dep of prerequisitesOf(cur)) {
+          if (dep === key) return true;
+          queue.push(permMap[dep]);
+        }
       }
       return false;
     });
@@ -4920,6 +4952,10 @@ function openGroupDialog(existing) {
           }
           if (sw.selected) {
             permState.add(item.key);
+            for (const dep of item.alsoNeed || []) {
+              permState.add(dep);
+              if (switches[dep]) switches[dep].selected = true;
+            }
           } else {
             permState.delete(item.key);
             for (const child of descendantsOf(item.key)) {
@@ -4939,7 +4975,15 @@ function openGroupDialog(existing) {
             { class: 'perm-label' },
             h('span', { text: item.label }),
             item.dangerous ? h('span', { class: 'danger-badge', text: '高危' }) : null,
-            item.need ? h('span', { class: 'perm-need', text: `需先启用：${permMap[item.need].label}` }) : null
+            item.need ? h('span', { class: 'perm-need', text: `需先启用：${permMap[item.need].label}` }) : null,
+            Array.isArray(item.alsoNeed) && item.alsoNeed.length
+              ? h('span', {
+                  class: 'perm-need',
+                  text: `同时启用：${item.alsoNeed
+                    .map((key) => permMap[key]?.label || key)
+                    .join('、')}`
+                })
+              : null
           ),
           sw
         )

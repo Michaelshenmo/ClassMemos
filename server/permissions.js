@@ -12,7 +12,12 @@ export const PERMISSION_GROUPS = [
       { key: 'memo.view_today', label: '允许查看今日备忘录' },
       { key: 'memo.edit_today', label: '允许编辑今日备忘录', need: 'memo.view_today' },
       { key: 'memo.view_history', label: '允许查看历史备忘录' },
-      { key: 'memo.view_completions', label: '允许查看学生完成情况', need: 'memo.view_history' },
+      {
+        key: 'memo.view_completions',
+        label: '允许查看学生完成情况',
+        need: 'memo.view_history',
+        alsoNeed: ['memo.view_today']
+      },
       { key: 'memo.edit_history', label: '允许编辑历史备忘录', need: 'memo.view_history' },
       { key: 'memo.delete_history', label: '允许删除历史备忘录', need: 'memo.edit_history' }
     ]
@@ -87,17 +92,40 @@ export function isValidPermission(key) {
 /** Keep only known permissions whose full ancestor chain is also granted. */
 export function sanitizePermissions(raw) {
   const source = new Set(Array.isArray(raw) ? raw : []);
+  // Some permissions automatically imply additional permissions (for example,
+  // viewing student completions also grants access to today's memo).
+  let expanded = true;
+  while (expanded) {
+    expanded = false;
+    for (const key of [...source]) {
+      const def = PERMISSION_MAP[key];
+      for (const extra of def?.alsoNeed || []) {
+        if (!source.has(extra)) {
+          source.add(extra);
+          expanded = true;
+        }
+      }
+    }
+  }
   const out = [];
   for (const key of ALL_PERMISSION_KEYS) {
     if (!source.has(key)) continue;
     let ok = true;
-    let current = PERMISSION_MAP[key];
-    while (current && current.need) {
-      if (!source.has(current.need)) {
-        ok = false;
-        break;
+    const queue = [PERMISSION_MAP[key]];
+    const seen = new Set();
+    while (queue.length) {
+      const current = queue.shift();
+      if (!current || seen.has(current.key)) continue;
+      seen.add(current.key);
+      const deps = [current.need, ...(current.alsoNeed || [])].filter(Boolean);
+      for (const dep of deps) {
+        if (!source.has(dep)) {
+          ok = false;
+          break;
+        }
+        queue.push(PERMISSION_MAP[dep]);
       }
-      current = PERMISSION_MAP[current.need];
+      if (!ok) break;
     }
     if (ok) out.push(key);
   }

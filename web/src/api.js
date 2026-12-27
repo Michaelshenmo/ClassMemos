@@ -76,6 +76,7 @@ export const api = {
       method: 'PUT',
       body: { lineIndex, completed }
     }),
+  todayCompletions: (classId) => request(`/api/classes/${classId}/memo/completions`),
   saveMemoNote: (classId, note) =>
     request(`/api/classes/${classId}/memo/note`, { method: 'PUT', body: { note } }),
   history: (classId, params) => request(`/api/classes/${classId}/history${qs(params)}`),
