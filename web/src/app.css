@@ -672,7 +672,7 @@ md-icon-button {
 }
 
 .announcement.unread {
-  border-left: 4px solid #d93025;
+  border-color: #d93025;
 }
 
 .important-icon {
