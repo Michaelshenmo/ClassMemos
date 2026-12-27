@@ -6296,9 +6296,10 @@ function attachSmoothHeight(wrap, content) {
   if (!wrap || !content) return;
   let current = 0;
   let frame = 0;
+  let observer = null;
   const resize = () => {
     if (!wrap.isConnected) {
-      observer.disconnect();
+      if (observer) observer.disconnect();
       return;
     }
     const next = content.scrollHeight;
@@ -6316,15 +6317,22 @@ function attachSmoothHeight(wrap, content) {
     current = next;
     wrap.style.height = `${next}px`;
   };
-  const observer = new ResizeObserver(() => {
-    if (frame) cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(() => {
-      frame = 0;
-      resize();
+  const connect = () => {
+    if (!wrap.isConnected) {
+      requestAnimationFrame(connect);
+      return;
+    }
+    observer = new ResizeObserver(() => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        resize();
+      });
     });
-  });
-  observer.observe(content);
-  resize();
+    observer.observe(content);
+    resize();
+  };
+  connect();
 }
 
 function frontendBuildInfo() {
