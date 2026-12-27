@@ -655,6 +655,13 @@ md-icon-button {
   box-shadow: 0 0 0 2px var(--md-sys-color-surface-container-low);
 }
 
+@media (min-width: 901px) {
+  .sidebar:not(.collapsed) .side-item[data-nav='announcements'] .red-dot {
+    position: static;
+    flex: 0 0 auto;
+  }
+}
+
 .announcement {
   cursor: pointer;
   transition: border-color 0.15s ease, background 0.15s ease;
