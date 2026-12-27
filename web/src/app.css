@@ -2856,6 +2856,7 @@ md-icon-button .mi-svg {
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+  min-height: 48px;
   padding: 12px 14px;
   border-radius: 12px;
 }
@@ -2872,8 +2873,9 @@ md-icon-button .mi-svg {
 }
 
 .about-update-banner.loading md-circular-progress {
-  width: 20px;
-  height: 20px;
+  --md-circular-progress-size: 24px;
+  --md-circular-progress-active-indicator-width: 8;
+  --md-circular-progress-active-indicator-color: currentColor;
   flex-shrink: 0;
 }
 

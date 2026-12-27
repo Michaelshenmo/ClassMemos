@@ -6317,14 +6317,15 @@ async function renderAbout(main) {
     {
       '@click': async () => {
         checkButton.disabled = true;
-        updateBody.replaceChildren(
-          h(
-            'div',
-            { class: 'about-update-banner loading' },
-            h('md-circular-progress', { indeterminate: true, 'aria-label': '检查更新中' }),
-            h('span', { text: '检查更新中…' })
-          )
+        const loadingBanner = h(
+          'div',
+          { class: 'about-update-banner loading' },
+          h('md-circular-progress', { indeterminate: true, 'aria-label': '检查更新中' }),
+          h('span', { text: '检查更新中…' })
         );
+        const existingBanner = updateBody.querySelector('.about-update-banner');
+        if (existingBanner) existingBanner.replaceWith(loadingBanner);
+        else updateBody.prepend(loadingBanner);
         try {
           await refreshUpdateStatus({ force: true });
           refreshContent();
