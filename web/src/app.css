@@ -2865,16 +2865,33 @@ md-icon-button .mi-svg {
   margin-bottom: 10px;
 }
 
-.about-update-body-wrap {
+.about-update-banner-wrap,
+.about-update-meta-wrap {
   overflow: hidden;
 }
 
-.about-update-body-wrap.ready {
+.about-update-banner-wrap.ready,
+.about-update-meta-wrap.ready {
   transition: height 0.28s cubic-bezier(0.2, 0, 0, 1);
 }
 
+.about-update-meta-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.about-update-meta-inner:not(:empty) {
+  padding-top: 10px;
+}
+
+.about-update-meta-inner p {
+  margin: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .about-update-body-wrap.ready {
+  .about-update-banner-wrap.ready,
+  .about-update-meta-wrap.ready {
     transition: none;
   }
 }

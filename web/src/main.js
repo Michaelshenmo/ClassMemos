@@ -6294,6 +6294,7 @@ function startUpdatePolling() {
 
 function attachSmoothHeight(wrap, content) {
   if (!wrap || !content) return;
+  let initialized = false;
   let current = 0;
   let frame = 0;
   let observer = null;
@@ -6303,7 +6304,8 @@ function attachSmoothHeight(wrap, content) {
       return;
     }
     const next = content.scrollHeight;
-    if (!current) {
+    if (!initialized) {
+      initialized = true;
       current = next;
       wrap.style.height = `${next}px`;
       requestAnimationFrame(() => {
@@ -6364,16 +6366,17 @@ async function renderAbout(main) {
       h('span', { class: 'about-meta-value', text: String(value ?? '—') })
     );
 
-  const updateBody = h('div', { class: 'about-update-body' });
-  const updateWrap = h('div', { class: 'about-update-body-wrap' }, updateBody);
+  const bannerInner = h('div', { class: 'about-update-banner-inner' });
+  const bannerWrap = h('div', { class: 'about-update-banner-wrap' }, bannerInner);
+  const metaInner = h('div', { class: 'about-update-meta-inner' });
+  const metaWrap = h('div', { class: 'about-update-meta-wrap' }, metaInner);
+  const updateBody = h('div', { class: 'about-update-body' }, bannerWrap, metaWrap);
   let lastAboutData = data;
 
   const renderUpdateBody = (info) => {
     const latestRelease = info?.latestRelease || null;
-    const nodes = [];
-    if (info?.updateError) {
-      nodes.push(
-        h(
+    const bannerNode = info?.updateError
+      ? h(
           'div',
           {
             class: 'about-update-banner error',
@@ -6384,46 +6387,41 @@ async function renderAbout(main) {
             text: `更新检查失败，请重试${info.updateError ? `：${info.updateError}` : ''}`
           })
         )
-      );
-    } else if (info?.hasUpdate && latestRelease) {
-      nodes.push(
-        h(
-          'div',
-          { class: 'about-update-banner available' },
-          iconEl({ text: 'rocket_launch' }),
-          h(
+      : info?.hasUpdate && latestRelease
+        ? h(
             'div',
-            { class: 'about-update-text' },
-            h('strong', { text: `发现新版本 v${latestRelease.version || latestRelease.tag}` }),
-            latestRelease.name
-              ? h('div', { class: 'about-update-sub', text: latestRelease.name })
-              : null
-          ),
-          h('div', { class: 'spacer' }),
-          h('a', {
-            class: 'about-release-link',
-            href: latestRelease.url || `${githubUrl}/releases`,
-            target: '_blank',
-            rel: 'noopener noreferrer',
-            text: '查看 Release'
-          })
-        )
-      );
-    } else if (latestRelease) {
-      nodes.push(
-        h(
-          'div',
-          { class: 'about-update-banner up-to-date' },
-          iconEl({ text: 'check' }),
-          h('span', { text: '当前已是最新版本' })
-        )
-      );
-    }
+            { class: 'about-update-banner available' },
+            iconEl({ text: 'rocket_launch' }),
+            h(
+              'div',
+              { class: 'about-update-text' },
+              h('strong', { text: `发现新版本 v${latestRelease.version || latestRelease.tag}` }),
+              latestRelease.name
+                ? h('div', { class: 'about-update-sub', text: latestRelease.name })
+                : null
+            ),
+            h('div', { class: 'spacer' }),
+            h('a', {
+              class: 'about-release-link',
+              href: latestRelease.url || `${githubUrl}/releases`,
+              target: '_blank',
+              rel: 'noopener noreferrer',
+              text: '查看 Release'
+            })
+          )
+        : latestRelease
+          ? h(
+              'div',
+              { class: 'about-update-banner up-to-date' },
+              iconEl({ text: 'check' }),
+              h('span', { text: '当前已是最新版本' })
+            )
+          : null;
+    const metaNodes = [];
     if (latestRelease) {
-      nodes.push(
+      metaNodes.push(
         h('p', {
           class: 'muted',
-          style: { margin: '10px 0 0' },
           text: `最新 Release：${latestRelease.name || latestRelease.tag || latestRelease.version}${
             latestRelease.publishedAt ? ` · 发布于 ${formatDate(latestRelease.publishedAt)}` : ''
           }`
@@ -6431,15 +6429,15 @@ async function renderAbout(main) {
       );
     }
     if (info?.checkedAt) {
-      nodes.push(
+      metaNodes.push(
         h('p', {
           class: 'muted',
-          style: { margin: '4px 0 0' },
           text: `最近检查：${formatDate(info.checkedAt)}`
         })
       );
     }
-    updateBody.replaceChildren(...nodes);
+    bannerInner.replaceChildren(...(bannerNode ? [bannerNode] : []));
+    metaInner.replaceChildren(...metaNodes);
   };
 
   const checkButton = h(
@@ -6453,9 +6451,9 @@ async function renderAbout(main) {
           h('md-circular-progress', { indeterminate: true, 'aria-label': '检查更新中' }),
           h('span', { text: '检查更新中…' })
         );
-        const existingBanner = updateBody.querySelector('.about-update-banner');
+        const existingBanner = bannerInner.querySelector('.about-update-banner');
         if (existingBanner) existingBanner.replaceWith(loadingBanner);
-        else updateBody.prepend(loadingBanner);
+        else bannerInner.replaceChildren(loadingBanner);
         try {
           const next = await refreshUpdateStatus({ force: true });
           if (next) {
@@ -6528,11 +6526,12 @@ async function renderAbout(main) {
           h('div', { class: 'spacer' }),
           checkButton
         ),
-        updateWrap
+        updateBody
       )
     )
   );
-  attachSmoothHeight(updateWrap, updateBody);
+  attachSmoothHeight(bannerWrap, bannerInner);
+  attachSmoothHeight(metaWrap, metaInner);
 }
 
 async function renderViewInto(host) {
