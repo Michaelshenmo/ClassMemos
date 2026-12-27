@@ -595,7 +595,6 @@ md-icon-button {
 .announcement {
   position: relative;
   border: 1px solid var(--md-sys-color-outline-variant);
-  border-left: 4px solid var(--md-sys-color-primary);
   border-radius: 12px;
   background: var(--md-sys-color-surface-container);
   padding: 16px 18px;
@@ -667,7 +666,7 @@ md-icon-button {
 }
 
 .announcement.unread {
-  border-left-color: #d93025;
+  border-left: 4px solid #d93025;
 }
 
 .important-icon {
