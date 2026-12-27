@@ -126,46 +126,354 @@ function redirectWithError(res, redirectUri, state, error, description = '') {
   res.redirect(302, url.toString());
 }
 
-function pageHtml(title, content) {
+function blurTypeOf(db) {
+  const type = db?.settings?.blurType;
+  return ['solid', 'mica', 'acrylic'].includes(type) ? type : 'solid';
+}
+
+function pageHtml(title, content, blurType = 'solid') {
   return `<!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-blur="${escapeHtml(blurType)}">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>${escapeHtml(title)}</title>
+<title>${escapeHtml(title)} · ClassMemos</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&display=swap" />
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('std_theme');
+      if (t) document.documentElement.dataset.theme = t;
+    } catch (e) {}
+  })();
+</script>
 <style>
-  :root { color-scheme: light dark; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
-  * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
-    background: radial-gradient(900px 480px at 20% -10%, #d6e3ff, transparent), #fdfbff; color: #1a1b1f; }
-  .oauth-card { width: min(440px, 100%); padding: 26px; border-radius: 18px; background: #fff;
-    border: 1px solid #c5c6d0; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.14); }
-  h1 { margin: 0 0 8px; font-size: 1.3rem; }
+  :root {
+    color-scheme: light dark;
+    --md-sys-color-primary: #4a6fa5;
+    --md-sys-color-on-primary: #ffffff;
+    --md-sys-color-primary-container: #d6e3ff;
+    --md-sys-color-on-primary-container: #001b3f;
+    --md-sys-color-secondary: #565e71;
+    --md-sys-color-on-secondary: #ffffff;
+    --md-sys-color-secondary-container: #dae2f9;
+    --md-sys-color-on-secondary-container: #131c2b;
+    --md-sys-color-tertiary: #705575;
+    --md-sys-color-on-tertiary: #ffffff;
+    --md-sys-color-tertiary-container: #fad8fd;
+    --md-sys-color-on-tertiary-container: #28132e;
+    --md-sys-color-error: #ba1a1a;
+    --md-sys-color-error-container: #ffdad6;
+    --md-sys-color-on-error-container: #410002;
+    --md-sys-color-background: #fdfbff;
+    --md-sys-color-on-background: #1a1b1f;
+    --md-sys-color-surface: #fdfbff;
+    --md-sys-color-on-surface: #1a1b1f;
+    --md-sys-color-surface-variant: #e1e2ec;
+    --md-sys-color-on-surface-variant: #44464f;
+    --md-sys-color-outline: #757780;
+    --md-sys-color-outline-variant: #c5c6d0;
+    --md-sys-color-shadow: #000000;
+    --md-sys-color-surface-bright: #fdfbff;
+    --md-sys-color-surface-container-lowest: #ffffff;
+    --md-sys-color-surface-container-low: #f7f2fa;
+    --md-sys-color-surface-container: #f1ecf4;
+    --md-sys-color-surface-container-high: #ebe6ee;
+    --md-sys-color-surface-container-highest: #e5e0e9;
+    --app-radius: 18px;
+    --app-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 4px 16px rgba(0, 0, 0, 0.06);
+    --app-shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.22);
+    --app-acrylic-noise: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='160'%20height='160'%3E%3Cfilter%20id='n'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.85'%20numOctaves='3'%20stitchTiles='stitch'/%3E%3CfeColorMatrix%20type='saturate'%20values='0'/%3E%3C/filter%3E%3Crect%20width='160'%20height='160'%20filter='url(%23n)'%20opacity='0.2'/%3E%3C/svg%3E");
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) {
+      --md-sys-color-primary: #a8c7fa;
+      --md-sys-color-on-primary: #0a305f;
+      --md-sys-color-primary-container: #254777;
+      --md-sys-color-on-primary-container: #d6e3ff;
+      --md-sys-color-secondary: #bec6dc;
+      --md-sys-color-on-secondary: #283041;
+      --md-sys-color-secondary-container: #3e4759;
+      --md-sys-color-on-secondary-container: #dae2f9;
+      --md-sys-color-tertiary: #ddbce0;
+      --md-sys-color-on-tertiary: #3f2844;
+      --md-sys-color-tertiary-container: #573e5c;
+      --md-sys-color-on-tertiary-container: #fad8fd;
+      --md-sys-color-error: #ffb4ab;
+      --md-sys-color-error-container: #93000a;
+      --md-sys-color-on-error-container: #ffdad6;
+      --md-sys-color-background: #111318;
+      --md-sys-color-on-background: #e2e2e9;
+      --md-sys-color-surface: #111318;
+      --md-sys-color-on-surface: #e2e2e9;
+      --md-sys-color-surface-variant: #44464f;
+      --md-sys-color-on-surface-variant: #c5c6d0;
+      --md-sys-color-outline: #8f9099;
+      --md-sys-color-outline-variant: #44464f;
+      --md-sys-color-shadow: #000000;
+      --md-sys-color-surface-bright: #37393e;
+      --md-sys-color-surface-container-lowest: #0c0e13;
+      --md-sys-color-surface-container-low: #1a1b20;
+      --md-sys-color-surface-container: #1e1f25;
+      --md-sys-color-surface-container-high: #282a2f;
+      --md-sys-color-surface-container-highest: #33353a;
+      --app-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.35);
+      --app-shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.55);
+    }
+  }
+  :root[data-theme='dark'] {
+    --md-sys-color-primary: #a8c7fa;
+    --md-sys-color-on-primary: #0a305f;
+    --md-sys-color-primary-container: #254777;
+    --md-sys-color-on-primary-container: #d6e3ff;
+    --md-sys-color-secondary: #bec6dc;
+    --md-sys-color-on-secondary: #283041;
+    --md-sys-color-secondary-container: #3e4759;
+    --md-sys-color-on-secondary-container: #dae2f9;
+    --md-sys-color-tertiary: #ddbce0;
+    --md-sys-color-on-tertiary: #3f2844;
+    --md-sys-color-tertiary-container: #573e5c;
+    --md-sys-color-on-tertiary-container: #fad8fd;
+    --md-sys-color-error: #ffb4ab;
+    --md-sys-color-error-container: #93000a;
+    --md-sys-color-on-error-container: #ffdad6;
+    --md-sys-color-background: #111318;
+    --md-sys-color-on-background: #e2e2e9;
+    --md-sys-color-surface: #111318;
+    --md-sys-color-on-surface: #e2e2e9;
+    --md-sys-color-surface-variant: #44464f;
+    --md-sys-color-on-surface-variant: #c5c6d0;
+    --md-sys-color-outline: #8f9099;
+    --md-sys-color-outline-variant: #44464f;
+    --md-sys-color-shadow: #000000;
+    --md-sys-color-surface-bright: #37393e;
+    --md-sys-color-surface-container-lowest: #0c0e13;
+    --md-sys-color-surface-container-low: #1a1b20;
+    --md-sys-color-surface-container: #1e1f25;
+    --md-sys-color-surface-container-high: #282a2f;
+    --md-sys-color-surface-container-highest: #33353a;
+    --app-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.35);
+    --app-shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.55);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: rgba(0, 0, 0, 0); }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background-color: var(--md-sys-color-background);
+    background-image: radial-gradient(
+      1200px 600px at 20% -10%,
+      color-mix(in srgb, var(--md-sys-color-primary-container) 70%, transparent),
+      transparent
+    );
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+    color: var(--md-sys-color-on-background);
+    font-family: 'Roboto', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .oauth-card {
+    width: min(440px, 100%);
+    padding: 28px;
+    border-radius: var(--app-radius);
+    background-color: var(--md-sys-color-surface-container-low);
+    border: 1px solid var(--md-sys-color-outline-variant);
+    box-shadow: var(--app-shadow);
+  }
+  :root[data-blur='mica'] .oauth-card {
+    background-color: color-mix(in srgb, var(--md-sys-color-surface-container-low) 88%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    backdrop-filter: blur(18px) saturate(150%);
+    border-color: color-mix(in srgb, var(--md-sys-color-outline-variant) 86%, transparent);
+  }
+  :root[data-blur='acrylic'] .oauth-card {
+    background-color: color-mix(in srgb, var(--md-sys-color-surface-container-low) 62%, transparent);
+    background-image: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--md-sys-color-surface-bright) 24%, transparent),
+        transparent 50%
+      ),
+      var(--app-acrylic-noise);
+    background-size: auto, 160px 160px;
+    background-blend-mode: normal, soft-light;
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
+    border-color: color-mix(in srgb, var(--md-sys-color-outline-variant) 72%, transparent);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--md-sys-color-surface-bright) 24%, transparent),
+      0 10px 30px rgba(0, 0, 0, 0.06);
+  }
+  h1 { margin: 0 0 8px; font-size: 1.35rem; font-weight: 600; }
   p { margin: 4px 0; line-height: 1.6; }
-  .muted { color: #44464f; font-size: 0.9rem; }
-  .client { margin: 16px 0; padding: 14px; border-radius: 12px; background: #f1ecf4; border: 1px solid #c5c6d0; }
+  .muted { color: var(--md-sys-color-on-surface-variant); font-size: 0.9rem; }
+  .client {
+    margin: 16px 0;
+    padding: 14px;
+    border-radius: 12px;
+    background-color: var(--md-sys-color-surface-container);
+    border: 1px solid var(--md-sys-color-outline-variant);
+  }
   .client strong { display: block; font-size: 1.05rem; margin-bottom: 4px; }
   .scope { margin: 14px 0; padding-left: 20px; }
-  .actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
-  button { border: none; border-radius: 12px; padding: 10px 18px; font: inherit; cursor: pointer; }
-  .allow { background: #4a6fa5; color: #fff; }
-  .deny { background: #e1e2ec; color: #1a1b1f; }
-  code { font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
-  @media (prefers-color-scheme: dark) {
-    body { background: radial-gradient(900px 480px at 20% -10%, #254777, transparent), #111318; color: #e2e2e9; }
-    .oauth-card { background: #1e1f25; border-color: #44464f; }
-    .client { background: #282a2f; border-color: #44464f; }
-    .muted { color: #c5c6d0; }
-    .deny { background: #33353a; color: #e2e2e9; }
+  .actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 22px; }
+  .md-button {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 10px 24px;
+    border-radius: 12px;
+    border: none;
+    font-family: inherit;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.25rem;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    outline: none;
+    box-sizing: border-box;
+    transition: box-shadow 0.15s ease, background-color 0.15s ease;
+  }
+  .md-button-label { position: relative; z-index: 1; }
+  .md-filled-button {
+    background-color: var(--md-sys-color-primary);
+    color: var(--md-sys-color-on-primary);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--md-sys-color-shadow) 20%, transparent);
+  }
+  .md-filled-button:hover {
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--md-sys-color-shadow) 28%, transparent);
+  }
+  .md-outlined-button {
+    background-color: transparent;
+    color: var(--md-sys-color-primary);
+    border: 1px solid var(--md-sys-color-outline);
+  }
+  .md-outlined-button:hover {
+    background-color: color-mix(in srgb, var(--md-sys-color-primary) 8%, transparent);
+  }
+  .md-button:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 2px; }
+  .ripple-container {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .ripple {
+    position: absolute;
+    display: block;
+    border-radius: 50%;
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0);
+    pointer-events: none;
+    will-change: transform, opacity;
+  }
+  .ripple.ripple-visible {
+    opacity: 0.3;
+    transform: translate(-50%, -50%) scale(1);
+    animation: ripple-enter 0.55s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .ripple-child {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .ripple-child.ripple-child-leaving {
+    animation: ripple-exit 0.55s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+  @keyframes ripple-enter {
+    from { transform: translate(-50%, -50%) scale(0); opacity: 0.1; }
+    to { transform: translate(-50%, -50%) scale(1); opacity: 0.3; }
+  }
+  @keyframes ripple-exit {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ripple.ripple-visible, .ripple-child.ripple-child-leaving { animation-duration: 1ms; }
   }
 </style>
 </head>
-<body><main class="oauth-card">${content}</main></body>
+<body>
+<main class="oauth-card">${content}</main>
+<script>
+(function () {
+  var activeRipples = new Map();
+  var recentTouches = new WeakMap();
+  function createRipple(host, event) {
+    var container = host.querySelector('.ripple-container');
+    if (!container) {
+      container = document.createElement('span');
+      container.className = 'ripple-container';
+      host.append(container);
+    }
+    var rect = host.getBoundingClientRect();
+    var x = event.clientX - rect.left;
+    var y = event.clientY - rect.top;
+    var radius = Math.hypot(Math.max(x, rect.width - x), Math.max(y, rect.height - y));
+    var ripple = document.createElement('span');
+    ripple.className = 'ripple ripple-visible';
+    ripple.style.left = x + 'px';
+    ripple.style.top = y + 'px';
+    ripple.style.width = radius * 2 + 'px';
+    ripple.style.height = radius * 2 + 'px';
+    var child = document.createElement('span');
+    child.className = 'ripple-child';
+    ripple.append(child);
+    container.append(ripple);
+    return ripple;
+  }
+  function releaseRipple(ripple) {
+    if (!ripple || ripple.dataset.leaving === '1') return;
+    ripple.dataset.leaving = '1';
+    var child = ripple.querySelector('.ripple-child');
+    if (!child) { ripple.remove(); return; }
+    child.classList.add('ripple-child-leaving');
+    child.addEventListener('animationend', function () { ripple.remove(); }, { once: true });
+    setTimeout(function () { ripple.remove(); }, 700);
+  }
+  document.addEventListener('pointerdown', function (event) {
+    if (event.isPrimary === false || event.button !== 0 || activeRipples.has(event.pointerId)) return;
+    var host = event.target instanceof Element ? event.target.closest('.md-button') : null;
+    if (!host || host.disabled) return;
+    var now = performance.now();
+    var lastTouch = recentTouches.get(host);
+    if (
+      event.pointerType === 'mouse' &&
+      (event.sourceCapabilities && event.sourceCapabilities.firesTouchEvents ||
+        (event.sourceCapabilities == null && lastTouch &&
+          now - lastTouch.at < 800 &&
+          Math.hypot(event.clientX - lastTouch.x, event.clientY - lastTouch.y) <= 32))
+    ) return;
+    if (event.pointerType === 'touch') recentTouches.set(host, { x: event.clientX, y: event.clientY, at: now });
+    activeRipples.set(event.pointerId, createRipple(host, event));
+  });
+  ['pointerup', 'pointercancel'].forEach(function (type) {
+    document.addEventListener(type, function (event) {
+      var ripple = activeRipples.get(event.pointerId);
+      if (!ripple) return;
+      activeRipples.delete(event.pointerId);
+      releaseRipple(ripple);
+    }, true);
+  });
+})();
+</script>
+</body>
 </html>`;
 }
 
-function sendPage(res, status, title, content) {
-  res.status(status).type('html').send(pageHtml(title, content));
+function sendPage(res, status, title, content, blurType = 'solid') {
+  res.status(status).type('html').send(pageHtml(title, content, blurType));
 }
 
 function renderAuthorizeConsent(db, client, user, params, scope) {
@@ -199,10 +507,11 @@ function renderAuthorizeConsent(db, client, user, params, scope) {
 <form method="post" action="/oauth/authorize">
   ${hidden}
   <div class="actions">
-    <button class="deny" type="submit" name="decision" value="deny">取消</button>
-    <button class="allow" type="submit" name="decision" value="allow">授权</button>
+    <button class="md-button md-outlined-button" type="submit" name="decision" value="deny"><span class="md-button-label">取消</span></button>
+    <button class="md-button md-filled-button" type="submit" name="decision" value="allow"><span class="md-button-label">授权</span></button>
   </div>
-</form>`
+</form>`,
+    blurTypeOf(db)
   );
 }
 
@@ -211,13 +520,13 @@ function renderAuthorizeConsent(db, client, user, params, scope) {
 router.get('/oauth/authorize', (req, res) => {
   const db = loadDb();
   if (db.settings.oauthEnabled !== true) {
-    sendPage(res, 403, 'OAuth 未启用', '<h1>OAuth 未启用</h1><p class="muted">管理员尚未启用 OAuth 2.0 认证。</p>');
+    sendPage(res, 403, 'OAuth 未启用', '<h1>OAuth 未启用</h1><p class="muted">管理员尚未启用 OAuth 2.0 认证。</p>', blurTypeOf(db));
     return;
   }
   const params = authorizeParams(req.query);
   const client = findClient(db, params.clientId);
   if (!client) {
-    sendPage(res, 400, '无效的请求', '<h1>无效的请求</h1><p class="muted">client_id 无效或应用不存在。</p>');
+    sendPage(res, 400, '无效的请求', '<h1>无效的请求</h1><p class="muted">client_id 无效或应用不存在。</p>', blurTypeOf(db));
     return;
   }
   if (!params.redirectUri || !Array.isArray(client.redirectUris) || !client.redirectUris.includes(params.redirectUri)) {
@@ -225,7 +534,8 @@ router.get('/oauth/authorize', (req, res) => {
       res,
       400,
       '无效的回调地址',
-      '<h1>无效的回调地址</h1><p class="muted">redirect_uri 未注册或与应用的配置不匹配。</p>'
+      '<h1>无效的回调地址</h1><p class="muted">redirect_uri 未注册或与应用的配置不匹配。</p>',
+      blurTypeOf(db)
     );
     return;
   }
@@ -249,13 +559,13 @@ router.get('/oauth/authorize', (req, res) => {
 router.post('/oauth/authorize', (req, res) => {
   const db = loadDb();
   if (db.settings.oauthEnabled !== true) {
-    sendPage(res, 403, 'OAuth 未启用', '<h1>OAuth 未启用</h1><p class="muted">管理员尚未启用 OAuth 2.0 认证。</p>');
+    sendPage(res, 403, 'OAuth 未启用', '<h1>OAuth 未启用</h1><p class="muted">管理员尚未启用 OAuth 2.0 认证。</p>', blurTypeOf(db));
     return;
   }
   const params = authorizeParams(req.body);
   const client = findClient(db, params.clientId);
   if (!client) {
-    sendPage(res, 400, '无效的请求', '<h1>无效的请求</h1><p class="muted">client_id 无效或应用不存在。</p>');
+    sendPage(res, 400, '无效的请求', '<h1>无效的请求</h1><p class="muted">client_id 无效或应用不存在。</p>', blurTypeOf(db));
     return;
   }
   if (!params.redirectUri || !Array.isArray(client.redirectUris) || !client.redirectUris.includes(params.redirectUri)) {
@@ -263,13 +573,14 @@ router.post('/oauth/authorize', (req, res) => {
       res,
       400,
       '无效的回调地址',
-      '<h1>无效的回调地址</h1><p class="muted">redirect_uri 未注册或与应用的配置不匹配。</p>'
+      '<h1>无效的回调地址</h1><p class="muted">redirect_uri 未注册或与应用的配置不匹配。</p>',
+      blurTypeOf(db)
     );
     return;
   }
   const user = getSessionUser(req);
   if (!user) {
-    sendPage(res, 401, '请先登录', '<h1>请先登录</h1><p class="muted">登录会话已过期，请返回应用或重新登录 ClassMemos。</p>');
+    sendPage(res, 401, '请先登录', '<h1>请先登录</h1><p class="muted">登录会话已过期，请返回应用或重新登录 ClassMemos。</p>', blurTypeOf(db));
     return;
   }
   if (String(req.body?.decision || '') !== 'allow') {
