@@ -2743,6 +2743,152 @@ md-icon-button .mi-svg {
   width: 100%;
 }
 
+/* --------------------------------- About --------------------------------- */
+.side-item .update-dot,
+.side-sub-item .update-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #d93025;
+  box-shadow: 0 0 0 2px var(--md-sys-color-surface-container-low);
+}
+
+.side-sub-item .update-dot {
+  margin-left: auto;
+}
+
+.about-card {
+  width: 100%;
+  max-width: 760px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.about-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 0 28px;
+  text-align: center;
+}
+
+.about-logo {
+  width: 96px;
+  height: 96px;
+  border-radius: 24px;
+  box-shadow: var(--app-shadow);
+}
+
+.about-title {
+  margin: 4px 0 0;
+  font-size: 1.8rem;
+  font-weight: 600;
+}
+
+.about-github {
+  color: var(--md-sys-color-primary);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.about-versions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.about-version-card {
+  padding: 14px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 12px;
+  background: var(--md-sys-color-surface-container);
+}
+
+.about-version-card h4 {
+  margin: 0 0 8px;
+  font-size: 0.96rem;
+}
+
+.about-meta-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  font-size: 0.86rem;
+}
+
+.about-meta-label {
+  flex-shrink: 0;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.about-meta-value {
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.about-update {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.about-update-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.about-update-head h4 {
+  margin: 0;
+  font-size: 0.96rem;
+}
+
+.about-update-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 12px;
+}
+
+.about-update-banner.available {
+  background: color-mix(in srgb, var(--md-sys-color-primary-container) 72%, transparent);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.about-update-banner.up-to-date {
+  background: var(--md-sys-color-surface-container);
+  border: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.about-update-text {
+  min-width: 0;
+}
+
+.about-update-sub {
+  margin-top: 2px;
+  font-size: 0.82rem;
+  opacity: 0.8;
+  overflow-wrap: anywhere;
+}
+
+.about-release-link {
+  flex-shrink: 0;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* ------------------------------- OAuth 2.0 ------------------------------- */
 .oauth-endpoints {
   display: grid;

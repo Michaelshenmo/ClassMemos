@@ -9,6 +9,7 @@ import adminRoutes from './routes/admin.js';
 import dutyRoutes from './routes/duty.js';
 import aiRoutes from './routes/ai.js';
 import oauthRoutes from './routes/oauth.js';
+import aboutRoutes from './routes/about.js';
 import { loadDb } from './store.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -28,6 +29,7 @@ app.use('/api', contentRoutes);
 app.use('/api', adminRoutes);
 app.use('/api', dutyRoutes);
 app.use('/api', aiRoutes);
+app.use('/api', aboutRoutes);
 app.use(oauthRoutes);
 
 if (fs.existsSync(DIST_DIR)) {

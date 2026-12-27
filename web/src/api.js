@@ -94,6 +94,7 @@ export const api = {
   announcementSiblings: (id) => request(`/api/announcements/${id}/siblings`),
   markAnnouncementRead: (id) => request(`/api/announcements/${id}/read`, { method: 'POST' }),
 
+  about: (params) => request(`/api/about${qs(params)}`),
   overview: () => request('/api/admin/overview'),
   saveSettings: (payload) => request('/api/admin/settings', { method: 'PUT', body: payload }),
   saveLoginSettings: (payload) =>

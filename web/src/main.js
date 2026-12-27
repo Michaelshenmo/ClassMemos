@@ -169,6 +169,7 @@ const state = {
   announcementTimer: null,
   announcementPolling: false,
   importantDialogOpen: false,
+  update: { hasUpdate: false, latestVersion: '', latestTag: '', latestUrl: '', latestName: '', checked: false, error: null },
   duty: {
     view: 'display',
     date: '',
@@ -1043,7 +1044,8 @@ const NAV_MENU = [
       { key: 'manage', sub: 'oauth', label: 'OAuth 设置', icon: 'shield', perm: 'admin.edit_oauth_settings' },
       { key: 'manage', sub: 'ai', label: 'AI 设置', icon: 'smart_toy', perm: 'admin.edit_ai_settings' },
       { key: 'manage', sub: 'ai-logs', label: 'AI 使用记录', icon: 'history', perm: 'admin.view_ai_logs' },
-      { key: 'manage', sub: 'settings', label: '系统设置', icon: 'settings', perm: 'admin.edit_settings' }
+      { key: 'manage', sub: 'settings', label: '系统设置', icon: 'settings', perm: 'admin.edit_settings' },
+      { key: 'manage', sub: 'about', label: '关于', icon: 'info' }
     ]
   }
 ];
@@ -1169,10 +1171,18 @@ function sideItem(entry) {
   return btn;
 }
 
+function updateIndicator() {
+  const latest = state.update?.latestVersion || '';
+  return h('span', {
+    class: 'update-dot',
+    title: latest ? `发现新版本 v${latest}` : '发现新版本'
+  });
+}
+
 function buildSideSubItems(children) {
   return children.map((child) => {
     const active = state.view === child.key && currentSub(child.key) === child.sub;
-    return h(
+    const btn = h(
       'button',
       {
         class: `side-sub-item${active ? ' active' : ''}`,
@@ -1183,6 +1193,10 @@ function buildSideSubItems(children) {
       iconEl({ text: child.icon }),
       h('span', { class: 'side-label', text: child.label })
     );
+    if (child.key === 'manage' && child.sub === 'about' && state.update?.hasUpdate) {
+      btn.append(updateIndicator());
+    }
+    return btn;
   });
 }
 
@@ -1211,6 +1225,11 @@ function sideGroup(entry, children) {
     h('span', { class: 'side-label', text: entry.label }),
     iconEl({ class: 'side-chevron', text: 'expand_more' })
   );
+  if (entry.key === 'manage' && state.update?.hasUpdate) {
+    const chevron = toggle.querySelector('.side-chevron');
+    if (chevron) toggle.insertBefore(updateIndicator(), chevron);
+    else toggle.append(updateIndicator());
+  }
 
   const inner = h('div', { class: 'side-sub-inner' }, buildSideSubItems(children));
 
@@ -1278,11 +1297,31 @@ function refreshSidebarNav() {
         if (state.unreadCount > 0) ann.append(unreadBadge());
       }
     }
+    syncUpdateIndicators(nav);
   }
   const brandTitle = document.querySelector('.sidebar .brand-title');
   if (brandTitle) brandTitle.textContent = state.settings.siteName || 'ClassMemos';
   const brandSub = document.querySelector('.sidebar .brand-subtitle');
   if (brandSub) brandSub.textContent = state.settings.subtitle || '';
+}
+
+function syncUpdateIndicators(nav = document.querySelector('.sidebar .side-nav')) {
+  if (!nav) return;
+  const manageToggle = nav.querySelector('.side-item[data-group-toggle="manage"]');
+  if (manageToggle) {
+    manageToggle.querySelector('.update-dot')?.remove();
+    if (state.update?.hasUpdate) {
+      const dot = updateIndicator();
+      const chevron = manageToggle.querySelector('.side-chevron');
+      if (chevron) manageToggle.insertBefore(dot, chevron);
+      else manageToggle.append(dot);
+    }
+  }
+  const aboutItem = nav.querySelector('.side-sub-item[data-nav="manage:about"]');
+  if (aboutItem) {
+    aboutItem.querySelector('.update-dot')?.remove();
+    if (state.update?.hasUpdate) aboutItem.append(updateIndicator());
+  }
 }
 
 function toggleSidebar(button) {
@@ -4280,10 +4319,11 @@ async function renderManage(main) {
     oauth: can('admin.edit_oauth_settings'),
     ai: can('admin.edit_ai_settings'),
     'ai-logs': can('admin.view_ai_logs'),
-    settings: can('admin.edit_settings')
+    settings: can('admin.edit_settings'),
+    about: true
   };
   if (!allowed[state.manage.view]) {
-    state.manage.view = ['users', 'groups', 'classes', 'login', 'oauth', 'ai', 'ai-logs', 'settings'].find((v) => allowed[v]) || 'users';
+    state.manage.view = ['users', 'groups', 'classes', 'login', 'oauth', 'ai', 'ai-logs', 'settings', 'about'].find((v) => allowed[v]) || 'users';
   }
 
   if (state.manage.view === 'users') await renderUsers(main);
@@ -4293,6 +4333,7 @@ async function renderManage(main) {
   else if (state.manage.view === 'oauth') main.append(await renderOAuthSettingsCard());
   else if (state.manage.view === 'ai') renderAiSettings(main);
   else if (state.manage.view === 'ai-logs') await renderAiLogs(main);
+  else if (state.manage.view === 'about') await renderAbout(main);
   else renderSettings(main);
 }
 
@@ -6214,6 +6255,206 @@ function renderSettings(main) {
 
 let viewToken = 0;
 
+function applyAboutData(data) {
+  const latest = data?.latestRelease || null;
+  state.update = {
+    hasUpdate: data?.hasUpdate === true,
+    latestVersion: latest?.version || '',
+    latestTag: latest?.tag || '',
+    latestUrl: latest?.url || '',
+    latestName: latest?.name || '',
+    checked: true,
+    error: data?.updateError || null
+  };
+  refreshSidebarNav();
+}
+
+async function refreshUpdateStatus({ force = false } = {}) {
+  try {
+    const data = await api.about(force ? { refresh: 1 } : undefined);
+    applyAboutData(data);
+    return data;
+  } catch (err) {
+    state.update = { ...state.update, checked: true, error: err?.message || '检查更新失败' };
+    refreshSidebarNav();
+    return null;
+  }
+}
+
+function frontendBuildInfo() {
+  return {
+    version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '未知',
+    buildNumber: typeof __APP_BUILD_NUMBER__ !== 'undefined' ? __APP_BUILD_NUMBER__ : '未知',
+    builtAt: typeof __APP_BUILT_AT__ !== 'undefined' ? __APP_BUILT_AT__ : null
+  };
+}
+
+async function renderAbout(main) {
+  let data;
+  try {
+    data = await api.about();
+  } catch (err) {
+    handleError(err);
+    return;
+  }
+  applyAboutData(data);
+
+  const frontend = frontendBuildInfo();
+  const backend = data.backend || {};
+  const githubUrl = data.githubUrl || 'https://github.com/Michaelshenmo/ClassMemos';
+  const latest = data.latestRelease || null;
+  const metaRow = (label, value) =>
+    h(
+      'div',
+      { class: 'about-meta-row' },
+      h('span', { class: 'about-meta-label', text: label }),
+      h('span', { class: 'about-meta-value', text: String(value ?? '—') })
+    );
+
+  const checkButton = h(
+    'md-outlined-button',
+    {
+      '@click': async () => {
+        checkButton.disabled = true;
+        try {
+          await refreshUpdateStatus({ force: true });
+          refreshContent();
+        } finally {
+          checkButton.disabled = false;
+        }
+      }
+    },
+    iconEl({ slot: 'icon', text: 'refresh' }),
+    '检查更新'
+  );
+
+  const updateBody = h('div', { class: 'about-update-body' });
+  if (data.hasUpdate && latest) {
+    updateBody.append(
+      h(
+        'div',
+        { class: 'about-update-banner available' },
+        iconEl({ text: 'rocket_launch' }),
+        h(
+          'div',
+          { class: 'about-update-text' },
+          h('strong', { text: `发现新版本 v${latest.version || latest.tag}` }),
+          latest.name ? h('div', { class: 'about-update-sub', text: latest.name }) : null
+        ),
+        h('div', { class: 'spacer' }),
+        h('a', {
+          class: 'about-release-link',
+          href: latest.url || `${githubUrl}/releases`,
+          target: '_blank',
+          rel: 'noopener noreferrer',
+          text: '查看 Release'
+        })
+      )
+    );
+  } else if (latest) {
+    updateBody.append(
+      h(
+        'div',
+        { class: 'about-update-banner up-to-date' },
+        iconEl({ text: 'check' }),
+        h('span', { text: '当前已是最新版本' })
+      )
+    );
+  }
+  if (latest) {
+    updateBody.append(
+      h('p', {
+        class: 'muted',
+        style: { margin: '10px 0 0' },
+        text: `最新 Release：${latest.name || latest.tag || latest.version}${
+          latest.publishedAt ? ` · 发布于 ${formatDate(latest.publishedAt)}` : ''
+        }`
+      })
+    );
+  } else if (data.updateError) {
+    updateBody.append(
+      h('p', {
+        class: 'muted',
+        style: { margin: '10px 0 0' },
+        text: `无法检查更新：${data.updateError}`
+      })
+    );
+  }
+  if (data.updateError && latest) {
+    updateBody.append(
+      h('p', {
+        class: 'muted',
+        style: { margin: '4px 0 0' },
+        text: `本次检查更新失败：${data.updateError}`
+      })
+    );
+  }
+  if (data.checkedAt) {
+    updateBody.append(
+      h('p', {
+        class: 'muted',
+        style: { margin: '4px 0 0' },
+        text: `最近检查：${formatDate(data.checkedAt)}`
+      })
+    );
+  }
+
+  main.append(
+    h(
+      'section',
+      { class: 'card about-card' },
+      h(
+        'div',
+        { class: 'about-hero' },
+        h('img', { class: 'about-logo', src: '/favicon.svg', alt: 'ClassMemos' }),
+        h('h2', { class: 'about-title', text: 'ClassMemos' }),
+        h(
+          'a',
+          {
+            class: 'about-github',
+            href: githubUrl,
+            target: '_blank',
+            rel: 'noopener noreferrer',
+            text: githubUrl
+          }
+        )
+      ),
+      h(
+        'div',
+        { class: 'about-versions' },
+        h(
+          'div',
+          { class: 'about-version-card' },
+          h('h4', { text: '前端' }),
+          metaRow('版本号', frontend.version),
+          metaRow('构建号', frontend.buildNumber),
+          frontend.builtAt ? metaRow('构建时间', formatDate(frontend.builtAt)) : null
+        ),
+        h(
+          'div',
+          { class: 'about-version-card' },
+          h('h4', { text: '后端' }),
+          metaRow('版本号', backend.version || '未知'),
+          metaRow('构建号', backend.buildNumber || '未知'),
+          backend.builtAt ? metaRow('构建时间', formatDate(backend.builtAt)) : null
+        )
+      ),
+      h(
+        'div',
+        { class: 'about-update' },
+        h(
+          'div',
+          { class: 'about-update-head' },
+          h('h4', { text: '版本更新' }),
+          h('div', { class: 'spacer' }),
+          checkButton
+        ),
+        updateBody
+      )
+    )
+  );
+}
+
 async function renderViewInto(host) {
   if (state.view === 'today') await renderToday(host);
   else if (state.view === 'history') await renderHistory(host);
@@ -6359,6 +6600,7 @@ async function afterLogin() {
   normalizeView();
   chooseClass();
   await render();
+  void refreshUpdateStatus();
   await refreshAnnouncements({ popup: true });
 }
 
@@ -6390,6 +6632,7 @@ async function boot() {
     normalizeView();
     chooseClass();
     await render();
+    void refreshUpdateStatus();
     await refreshAnnouncements({ popup: true });
   } catch (err) {
     if (isRequestFailure(err)) {
