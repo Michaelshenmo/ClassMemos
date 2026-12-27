@@ -652,7 +652,6 @@ md-icon-button {
   line-height: 18px;
   font-weight: 600;
   text-align: center;
-  box-shadow: 0 0 0 2px var(--md-sys-color-surface-container-low);
 }
 
 @media (min-width: 901px) {
@@ -2758,7 +2757,6 @@ md-icon-button .mi-svg {
   flex: 0 0 auto;
   border-radius: 50%;
   background: #d93025;
-  box-shadow: 0 0 0 2px var(--md-sys-color-surface-container-low);
 }
 
 .side-sub-item .update-dot {
