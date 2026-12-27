@@ -98,6 +98,19 @@ export const api = {
   saveSettings: (payload) => request('/api/admin/settings', { method: 'PUT', body: payload }),
   saveLoginSettings: (payload) =>
     request('/api/admin/login-settings', { method: 'PUT', body: payload }),
+  adminOAuth: () => request('/api/admin/oauth'),
+  saveOAuthSettings: (payload) =>
+    request('/api/admin/oauth-settings', { method: 'PUT', body: payload }),
+  createOAuthClient: (payload) =>
+    request('/api/admin/oauth-clients', { method: 'POST', body: payload }),
+  updateOAuthClient: (id, payload) =>
+    request(`/api/admin/oauth-clients/${id}`, { method: 'PUT', body: payload }),
+  deleteOAuthClient: (id) => request(`/api/admin/oauth-clients/${id}`, { method: 'DELETE' }),
+  deleteOAuthAuthorization: (id) =>
+    request(`/api/admin/oauth-authorizations/${id}`, { method: 'DELETE' }),
+  oauthAuthorizations: () => request('/api/oauth/authorizations'),
+  revokeOAuthAuthorization: (id) =>
+    request(`/api/oauth/authorizations/${id}`, { method: 'DELETE' }),
   saveAiSettings: (payload) => request('/api/admin/ai-settings', { method: 'PUT', body: payload }),
   resetAiSettings: () => request('/api/admin/ai-settings/reset', { method: 'POST' }),
   aiLogs: (params) => request(`/api/admin/ai-logs${qs(params)}`),

@@ -863,6 +863,7 @@ router.delete('/admin/users/:id', requireAuth, (req, res) => {
     return;
   }
   db.users = db.users.filter((u) => u.id !== target.id);
+  db.oauthGrants = (db.oauthGrants || []).filter((grant) => grant.userId !== target.id);
   saveDb(db);
   res.json({ ok: true });
 });

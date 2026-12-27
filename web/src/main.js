@@ -866,6 +866,17 @@ function openProfileDialog() {
       infoRow('设备 SN', me.deviceSn || '—'),
       infoRow('设备 MAC', formatMac(me.deviceMac) || '—'),
       infoRow('创建时间', formatDate(me.createdAt)),
+      state.settings.oauthEnabled === true
+        ? infoRow(
+            'OAuth 授权',
+            h(
+              'md-outlined-button',
+              { '@click': () => openOAuthAuthorizationsDialog() },
+              iconEl({ slot: 'icon', text: 'shield' }),
+              '管理授权'
+            )
+          )
+        : null,
       h('md-divider', { style: { margin: '10px 0' } }),
       h('h4', { style: { margin: '4px 0' }, text: '修改密码' }),
       oldPw,
@@ -883,6 +894,86 @@ function openProfileDialog() {
   document.body.append(dlg);
   dlg.addEventListener('closed', () => dlg.remove());
   dlg.show();
+}
+
+function openOAuthAuthorizationsDialog() {
+  const body = h('div', { class: 'oauth-auth-dialog-body' }, loadingBlock('正在加载授权'));
+  const dlg = h(
+    'md-dialog',
+    {},
+    h('div', { slot: 'headline', text: 'OAuth 授权管理' }),
+    h('div', { slot: 'content', class: 'dialog-form oauth-auth-dialog' }, body),
+    h(
+      'div',
+      { slot: 'actions' },
+      h('md-filled-button', { '@click': () => dlg.close('ok') }, '关闭')
+    )
+  );
+  document.body.append(dlg);
+  dlg.addEventListener('closed', () => dlg.remove());
+  dlg.show();
+
+  api
+    .oauthAuthorizations()
+    .then((data) => {
+      let authorizations = data.authorizations || [];
+      const render = () => {
+        body.replaceChildren();
+        if (!authorizations.length) {
+          body.append(h('p', { class: 'muted', style: { margin: '0' }, text: '暂无已授权的应用。' }));
+          return;
+        }
+        const list = h('div', { class: 'oauth-auth-list' });
+        authorizations.forEach((auth) => {
+          const revoke = h(
+            'md-text-button',
+            {
+              '@click': async () => {
+                const ok = await confirmDialog(`确定撤销应用「${auth.clientName}」的授权吗？`, '撤销授权');
+                if (!ok) return;
+                revoke.disabled = true;
+                try {
+                  await api.revokeOAuthAuthorization(auth.id);
+                  authorizations = authorizations.filter((item) => item.id !== auth.id);
+                  toast('已撤销授权');
+                  render();
+                } catch (err) {
+                  revoke.disabled = false;
+                  handleError(err);
+                }
+              }
+            },
+            iconEl({ slot: 'icon', text: 'delete' }),
+            '撤销授权'
+          );
+          list.append(
+            h(
+              'div',
+              { class: 'oauth-auth-row' },
+              h(
+                'div',
+                { class: 'oauth-auth-main' },
+                h('div', { class: 'oauth-client-name', text: auth.clientName }),
+                h('div', {
+                  class: 'muted oauth-credential',
+                  text: `权限：${(auth.scopes || ['profile']).join(' ')}`
+                }),
+                h('div', {
+                  class: 'muted oauth-credential',
+                  text: `最近授权：${formatDate(auth.updatedAt || auth.createdAt)}`
+                })
+              ),
+              revoke
+            )
+          );
+        });
+        body.append(list);
+      };
+      render();
+    })
+    .catch((err) => {
+      body.replaceChildren(h('p', { class: 'error-text', text: err?.message || '加载授权失败' }));
+    });
 }
 
 function classSwitcher() {
@@ -4190,7 +4281,7 @@ async function renderManage(main) {
   if (state.manage.view === 'users') await renderUsers(main);
   else if (state.manage.view === 'groups') await renderGroups(main);
   else if (state.manage.view === 'classes') renderClasses(main);
-  else if (state.manage.view === 'login') renderLoginSettings(main);
+  else if (state.manage.view === 'login') await renderLoginSettings(main);
   else if (state.manage.view === 'ai') renderAiSettings(main);
   else if (state.manage.view === 'ai-logs') await renderAiLogs(main);
   else renderSettings(main);
@@ -5204,7 +5295,296 @@ const TZ_OFFSETS = (() => {
   return [...set].sort((a, b) => a - b);
 })();
 
-function renderLoginSettings(main) {
+function openOAuthClientDialog(existing) {
+  const isEdit = Boolean(existing);
+  const fields = [
+    {
+      key: 'name',
+      label: '应用名称',
+      value: existing ? existing.name || '' : '',
+      required: true,
+      supportingText: '显示在用户授权页面和应用列表中'
+    },
+    {
+      key: 'redirectUris',
+      label: '回调地址（每行一个）',
+      type: 'textarea',
+      rows: 4,
+      value: existing ? (existing.redirectUris || []).join('\n') : '',
+      supportingText: '需包含协议且与客户端请求中的 redirect_uri 完全一致，例如 https://example.com/callback'
+    }
+  ];
+  if (isEdit) {
+    fields.push({
+      key: 'rotateSecret',
+      label: '重置 Client Secret',
+      type: 'switch',
+      value: false,
+      supportingText: '开启后保存会生成新的客户端密钥，旧密钥立即失效'
+    });
+  }
+  formDialog({
+    title: isEdit ? '编辑 OAuth 应用' : '添加 OAuth 应用',
+    fields,
+    submitText: isEdit ? '保存' : '创建应用',
+    onSubmit: async (values) => {
+      const name = String(values.name || '').trim();
+      const redirectUris = String(values.redirectUris || '');
+      if (!name) {
+        toast('应用名称不能为空', true);
+        return false;
+      }
+      if (isEdit) {
+        await api.updateOAuthClient(existing.id, {
+          name,
+          redirectUris,
+          rotateSecret: Boolean(values.rotateSecret)
+        });
+      } else {
+        await api.createOAuthClient({ name, redirectUris });
+      }
+      toast(isEdit ? 'OAuth 应用已更新' : 'OAuth 应用已创建');
+      refreshContent();
+      return true;
+    }
+  });
+}
+
+async function renderOAuthSettingsCard() {
+  let data;
+  try {
+    data = await api.adminOAuth();
+  } catch (err) {
+    return h(
+      'section',
+      { class: 'card' },
+      h('div', { class: 'card-head' }, iconEl({ text: 'shield' }), h('h3', { text: 'OAuth 设置' })),
+      h('p', {
+        class: 'error-text',
+        style: { margin: 0 },
+        text: err?.message || 'OAuth 设置加载失败'
+      })
+    );
+  }
+
+  const enabledSwitch = h('md-switch', { selected: data.enabled === true });
+  enabledSwitch.addEventListener('change', async () => {
+    const enabled = Boolean(enabledSwitch.selected);
+    enabledSwitch.disabled = true;
+    try {
+      const res = await api.saveOAuthSettings({ enabled });
+      const nextEnabled = res?.enabled === true;
+      state.settings = { ...state.settings, oauthEnabled: nextEnabled };
+      if (state.manage.overview) {
+        state.manage.overview.settings = {
+          ...(state.manage.overview.settings || {}),
+          oauthEnabled: nextEnabled
+        };
+      }
+      toast(nextEnabled ? 'OAuth 2.0 已启用' : 'OAuth 2.0 已关闭');
+      refreshContent();
+    } catch (err) {
+      enabledSwitch.selected = !enabled;
+      enabledSwitch.disabled = false;
+      handleError(err);
+    }
+  });
+
+  const origin = window.location.origin;
+  const endpointRow = (label, url) =>
+    h(
+      'div',
+      { class: 'oauth-endpoint-row' },
+      h('span', { class: 'oauth-endpoint-label', text: label }),
+      h('code', { class: 'oauth-code', text: url })
+    );
+
+  const addClient = h(
+    'md-outlined-button',
+    { '@click': () => openOAuthClientDialog(null) },
+    iconEl({ slot: 'icon', text: 'add' }),
+    '添加应用'
+  );
+
+  const clients = data.clients || [];
+  const clientList = h('div', { class: 'oauth-client-list' });
+  if (!clients.length) {
+    clientList.append(
+      h('p', { class: 'muted', style: { margin: '0' }, text: '还没有 OAuth 应用，点击右上角添加。' })
+    );
+  } else {
+    clients.forEach((client) => {
+      const removeBtn = h(
+        'md-text-button',
+        {
+          '@click': async () => {
+            const ok = await confirmDialog(
+              `确定删除 OAuth 应用「${client.name}」吗？该应用的所有用户授权也会一并撤销。`,
+              '删除应用'
+            );
+            if (!ok) return;
+            removeBtn.disabled = true;
+            try {
+              await api.deleteOAuthClient(client.id);
+              toast('OAuth 应用已删除');
+              refreshContent();
+            } catch (err) {
+              removeBtn.disabled = false;
+              handleError(err);
+            }
+          }
+        },
+        iconEl({ slot: 'icon', text: 'delete' }),
+        '删除'
+      );
+      clientList.append(
+        h(
+          'div',
+          { class: 'oauth-client-row' },
+          h(
+            'div',
+            { class: 'oauth-client-info' },
+            h('div', { class: 'oauth-client-name', text: client.name }),
+            h(
+              'div',
+              { class: 'oauth-credential' },
+              h('span', { text: 'Client ID：' }),
+              h('code', { class: 'oauth-code', text: client.clientId })
+            ),
+            h(
+              'div',
+              { class: 'oauth-credential' },
+              h('span', { text: 'Client Secret：' }),
+              h('code', { class: 'oauth-code', text: client.clientSecret })
+            ),
+            h(
+              'div',
+              { class: 'oauth-credential' },
+              h('span', { text: '回调地址：' }),
+              h('code', { class: 'oauth-code oauth-code-block', text: (client.redirectUris || []).join('\n') })
+            )
+          ),
+          h(
+            'div',
+            { class: 'oauth-client-actions' },
+            h(
+              'md-outlined-button',
+              { '@click': () => openOAuthClientDialog(client) },
+              iconEl({ slot: 'icon', text: 'edit' }),
+              '编辑'
+            ),
+            removeBtn
+          )
+        )
+      );
+    });
+  }
+
+  const authorizations = data.authorizations || [];
+  const authorizationList = h('div', { class: 'oauth-auth-list' });
+  if (!authorizations.length) {
+    authorizationList.append(
+      h('p', { class: 'muted', style: { margin: '0' }, text: '暂无用户 OAuth 授权。' })
+    );
+  } else {
+    authorizations.forEach((auth) => {
+      const revoke = h(
+        'md-text-button',
+        {
+          '@click': async () => {
+            const ok = await confirmDialog(
+              `确定撤销 ${auth.displayName || auth.username} 对「${auth.clientName}」的授权吗？`,
+              '撤销授权'
+            );
+            if (!ok) return;
+            revoke.disabled = true;
+            try {
+              await api.deleteOAuthAuthorization(auth.id);
+              toast('已撤销授权');
+              refreshContent();
+            } catch (err) {
+              revoke.disabled = false;
+              handleError(err);
+            }
+          }
+        },
+        '撤销'
+      );
+      authorizationList.append(
+        h(
+          'div',
+          { class: 'oauth-auth-row' },
+          h(
+            'div',
+            { class: 'oauth-auth-main' },
+            h(
+              'div',
+              { class: 'oauth-client-name' },
+              `${auth.displayName || auth.username}（${auth.username}）`
+            ),
+            h('div', {
+              class: 'muted oauth-credential',
+              text: `已授权应用：${auth.clientName}（${auth.clientId}）`
+            }),
+            h('div', {
+              class: 'muted oauth-credential',
+              text: `授权时间：${formatDate(auth.updatedAt || auth.createdAt)} · 权限：${(auth.scopes || ['profile']).join(' ')}`
+            })
+          ),
+          revoke
+        )
+      );
+    });
+  }
+
+  return h(
+    'section',
+    { class: 'card' },
+    h(
+      'div',
+      { class: 'card-head' },
+      iconEl({ text: 'shield' }),
+      h('h3', { text: 'OAuth 设置' }),
+      h('div', { class: 'spacer' }),
+      enabledSwitch
+    ),
+    h(
+      'p',
+      {
+        class: 'muted',
+        style: { marginTop: 0 },
+        text: '启用后，第三方应用可通过 OAuth 2.0 授权码模式登录并读取用户基本资料；用户可在个人中心管理已授权应用。'
+      }
+    ),
+    h(
+      'div',
+      { class: 'oauth-endpoints' },
+      endpointRow('授权地址', `${origin}/oauth/authorize`),
+      endpointRow('令牌地址', `${origin}/api/oauth/token`),
+      endpointRow('用户信息地址', `${origin}/api/oauth/userinfo`)
+    ),
+    h(
+      'div',
+      { class: 'oauth-section' },
+      h(
+        'div',
+        { class: 'oauth-section-head' },
+        h('h4', { text: 'OAuth 应用' }),
+        h('div', { class: 'spacer' }),
+        addClient
+      ),
+      clientList
+    ),
+    h(
+      'div',
+      { class: 'oauth-section' },
+      h('div', { class: 'oauth-section-head' }, h('h4', { text: '用户 OAuth 授权' })),
+      authorizationList
+    )
+  );
+}
+
+async function renderLoginSettings(main) {
   const settings = state.manage.overview?.settings || state.settings || {};
   const pwdSwitch = h('md-switch', { selected: settings.allowPasswordLogin !== false });
   const deviceSwitch = h('md-switch', { selected: settings.allowDeviceLogin !== false });
@@ -5267,6 +5647,7 @@ function renderLoginSettings(main) {
       h('div', { class: 'actions', style: { marginTop: '16px' } }, save)
     )
   );
+  main.append(await renderOAuthSettingsCard());
 }
 
 function renderAiSettings(main) {
@@ -5948,6 +6329,11 @@ async function afterLogin() {
   const me = await api.me();
   applyMe(me);
   state.auth = true;
+  const oauthReturn = new URLSearchParams(window.location.search).get('oauth_return');
+  if (oauthReturn && /^\/oauth\/authorize(?:\?|$)/.test(oauthReturn)) {
+    window.location.replace(oauthReturn);
+    return;
+  }
   state.view = 'today';
   normalizeView();
   chooseClass();

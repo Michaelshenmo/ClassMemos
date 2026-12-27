@@ -100,7 +100,8 @@ function defaultDb() {
       defaultGroupId: null,
       allowPasswordLogin: true,
       allowDeviceLogin: true,
-      autoBindDeviceInfo: false
+      autoBindDeviceInfo: false,
+      oauthEnabled: false
     },
     classes: [],
     groups: [],
@@ -115,6 +116,8 @@ function defaultDb() {
     dutyAttendance: [],
     dutySettings: [],
     aiUsage: [],
+    oauthClients: [],
+    oauthGrants: [],
     lastArchiveDate: null,
     createdAt: new Date().toISOString()
   };
@@ -185,7 +188,9 @@ export function loadDb() {
     dutyRosters: Array.isArray(parsed.dutyRosters) ? parsed.dutyRosters : [],
     dutyAttendance: Array.isArray(parsed.dutyAttendance) ? parsed.dutyAttendance : [],
     dutySettings: Array.isArray(parsed.dutySettings) ? parsed.dutySettings : [],
-    aiUsage: Array.isArray(parsed.aiUsage) ? parsed.aiUsage : []
+    aiUsage: Array.isArray(parsed.aiUsage) ? parsed.aiUsage : [],
+    oauthClients: Array.isArray(parsed.oauthClients) ? parsed.oauthClients : [],
+    oauthGrants: Array.isArray(parsed.oauthGrants) ? parsed.oauthGrants : []
   };
 
   configuredOffset = normalizeOffset(db.settings.timezoneOffset);
@@ -419,7 +424,8 @@ export function publicSettings(settings) {
     timezoneOffset: normalizeOffset(settings.timezoneOffset),
     allowPasswordLogin: settings.allowPasswordLogin !== false,
     allowDeviceLogin: settings.allowDeviceLogin !== false,
-    autoBindDeviceInfo: settings.autoBindDeviceInfo === true
+    autoBindDeviceInfo: settings.autoBindDeviceInfo === true,
+    oauthEnabled: settings.oauthEnabled === true
   };
 }
 

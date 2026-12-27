@@ -2737,6 +2737,137 @@ md-icon-button .mi-svg {
   width: 100%;
 }
 
+/* ------------------------------- OAuth 2.0 ------------------------------- */
+.oauth-endpoints {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 12px;
+  background: var(--md-sys-color-surface-container);
+}
+
+.oauth-endpoint-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.84rem;
+}
+
+.oauth-endpoint-label {
+  flex-shrink: 0;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.oauth-code {
+  user-select: text;
+  -webkit-user-select: text;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+  word-break: break-all;
+}
+
+.oauth-code-block {
+  white-space: pre-wrap;
+}
+
+.oauth-section {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.oauth-section-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.oauth-section-head h4 {
+  margin: 0;
+  font-size: 0.98rem;
+}
+
+.oauth-client-list,
+.oauth-auth-list {
+  display: grid;
+  gap: 10px;
+}
+
+.oauth-client-row,
+.oauth-auth-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 12px;
+  background: var(--md-sys-color-surface-container);
+}
+
+.oauth-client-info,
+.oauth-auth-main {
+  flex: 1;
+  min-width: min(260px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.oauth-client-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.oauth-credential {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 0.84rem;
+  min-width: 0;
+}
+
+.oauth-credential > span {
+  flex-shrink: 0;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.oauth-client-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.oauth-auth-dialog {
+  width: 100%;
+  min-width: min(540px, 84vw);
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.oauth-auth-dialog > * {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.oauth-auth-dialog-body {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
 /* ------------------------- Historical memo completions ------------------------- */
 .completion-dialog {
   width: 100%;
