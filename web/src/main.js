@@ -946,7 +946,7 @@ const NAV_MENU = [
     perm: () => canAccessAdminMenu(),
     children: [
       { key: 'manage', sub: 'users', label: '用户管理', icon: 'group', perm: 'admin.view_class_users' },
-      { key: 'manage', sub: 'groups', label: '用户组管理', icon: 'workspaces', perm: 'admin.edit_groups_of_all' },
+      { key: 'manage', sub: 'groups', label: '用户组管理', icon: 'groups', perm: 'admin.edit_groups_of_all' },
       { key: 'manage', sub: 'classes', label: '班级管理', icon: 'school', perm: 'admin.view_classes' },
       { key: 'manage', sub: 'login', label: '登录设置', icon: 'login', perm: 'admin.edit_settings' },
       { key: 'manage', sub: 'ai', label: 'AI设置', icon: 'smart_toy', perm: 'admin.edit_ai_settings' },
@@ -4342,11 +4342,11 @@ async function renderGroups(main) {
   const card = h(
     'section',
     { class: 'card' },
-    h('div', { class: 'card-head' }, iconEl({ text: 'workspaces' }), h('h3', { text: '用户组管理' }), h('div', { class: 'spacer' }), add)
+    h('div', { class: 'card-head' }, iconEl({ text: 'groups' }), h('h3', { text: '用户组管理' }), h('div', { class: 'spacer' }), add)
   );
 
   if (!groups.length) {
-    card.append(emptyState('workspaces', '还没有用户组，点击右上角添加。'));
+    card.append(emptyState('groups', '还没有用户组，点击右上角添加。'));
   } else {
     const listEl = h('div', { class: 'sortable-list' });
     const rows = [];
