@@ -2418,27 +2418,33 @@ function openHistoryCompletionsDialog(memo) {
         (item.lines || []).map((line) => ({ ...line, itemId: item.id }))
       );
       const homeworkLines = allLines.filter((line) => line.homework);
+      let searchQuery = '';
+      const search = h('md-outlined-text-field', {
+        class: 'completion-search',
+        label: '搜索学号或姓名'
+      });
+      const studentList = h('div', { class: 'completion-student-list' });
 
-      const renderStudentList = () => {
-        body.replaceChildren();
-        body.append(
-          h('p', {
-            class: 'muted',
-            style: { margin: '0' },
-            text: `共 ${students.length} 名学生 · ${homeworkLines.length} 项作业`
-          })
-        );
-        if (!students.length) {
-          body.append(h('p', { class: 'muted', style: { margin: '0' }, text: '当前班级暂无学生。' }));
+      const renderStudentRows = () => {
+        studentList.replaceChildren();
+        const query = searchQuery.trim().toLowerCase();
+        const filtered = query
+          ? students.filter((student) =>
+              `${student.username || ''} ${student.displayName || ''}`.toLowerCase().includes(query)
+            )
+          : students;
+        if (!filtered.length) {
+          studentList.append(
+            h('p', { class: 'muted', style: { margin: '0' }, text: '没有找到匹配的学生。' })
+          );
           return;
         }
-        const list = h('div', { class: 'completion-student-list' });
-        students.forEach((student) => {
+        filtered.forEach((student) => {
           const done = homeworkLines.filter((line) => student.completions?.[line.key]).length;
           const allDone = homeworkLines.length > 0 && done === homeworkLines.length;
           const name = student.displayName || student.username;
           const showUsername = student.username && student.username !== name;
-          list.append(
+          studentList.append(
             h(
               'button',
               {
@@ -2462,7 +2468,28 @@ function openHistoryCompletionsDialog(memo) {
             )
           );
         });
-        body.append(list);
+      };
+
+      search.addEventListener('input', () => {
+        searchQuery = search.value;
+        renderStudentRows();
+      });
+
+      const renderStudentList = () => {
+        body.replaceChildren();
+        body.append(
+          h('p', {
+            class: 'muted',
+            style: { margin: '0' },
+            text: `共 ${students.length} 名学生 · ${homeworkLines.length} 项作业`
+          })
+        );
+        if (!students.length) {
+          body.append(h('p', { class: 'muted', style: { margin: '0' }, text: '当前班级暂无学生。' }));
+          return;
+        }
+        body.append(search, studentList);
+        renderStudentRows();
       };
 
       const renderStudentDetail = (student) => {

@@ -110,8 +110,8 @@ function classStudents(db, classId) {
     }))
     .sort(
       (a, b) =>
-        String(a.displayName).localeCompare(String(b.displayName), 'zh-CN') ||
-        String(a.username).localeCompare(String(b.username), 'zh-CN')
+        String(a.username).localeCompare(String(b.username), 'zh-CN', { numeric: true }) ||
+        String(a.displayName).localeCompare(String(b.displayName), 'zh-CN')
     );
 }
 

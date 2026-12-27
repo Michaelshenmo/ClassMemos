@@ -2759,12 +2759,14 @@ md-icon-button .mi-svg {
   box-sizing: border-box;
 }
 
+.completion-search {
+  width: 100%;
+}
+
 .completion-student-list {
   display: grid;
+  grid-auto-rows: max-content;
   gap: 8px;
-  max-height: min(52vh, 430px);
-  overflow-y: auto;
-  padding-right: 2px;
 }
 
 .completion-student-row {
@@ -2781,7 +2783,6 @@ md-icon-button .mi-svg {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  overflow: hidden;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
@@ -2848,9 +2849,6 @@ md-icon-button .mi-svg {
 .completion-detail-list {
   display: grid;
   gap: 10px;
-  max-height: min(52vh, 430px);
-  overflow-y: auto;
-  padding-right: 2px;
 }
 
 .completion-detail-item {
