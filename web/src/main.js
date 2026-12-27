@@ -6311,11 +6311,20 @@ async function renderAbout(main) {
       h('span', { class: 'about-meta-value', text: String(value ?? '—') })
     );
 
+  const updateBody = h('div', { class: 'about-update-body' });
   const checkButton = h(
     'md-outlined-button',
     {
       '@click': async () => {
         checkButton.disabled = true;
+        updateBody.replaceChildren(
+          h(
+            'div',
+            { class: 'about-update-banner loading' },
+            h('md-circular-progress', { indeterminate: true, 'aria-label': '检查更新中' }),
+            h('span', { text: '检查更新中…' })
+          )
+        );
         try {
           await refreshUpdateStatus({ force: true });
           refreshContent();
@@ -6327,8 +6336,6 @@ async function renderAbout(main) {
     iconEl({ slot: 'icon', text: 'refresh' }),
     '检查更新'
   );
-
-  const updateBody = h('div', { class: 'about-update-body' });
   if (data.hasUpdate && latest) {
     updateBody.append(
       h(

@@ -2865,9 +2865,16 @@ md-icon-button .mi-svg {
   color: var(--md-sys-color-on-primary-container);
 }
 
-.about-update-banner.up-to-date {
+.about-update-banner.up-to-date,
+.about-update-banner.loading {
   background: var(--md-sys-color-surface-container);
   border: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.about-update-banner.loading md-circular-progress {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
 }
 
 .about-update-text {
