@@ -6528,8 +6528,15 @@ document.addEventListener('pointerdown', (event) => {
   if (event.isPrimary === false || event.button !== 0 || activeRipples.has(event.pointerId)) return;
   const target = event.target instanceof Element ? event.target : null;
   if (!target) return;
-  const directHost = target.closest(RIPPLE_TARGETS);
-  const materialHost = directHost ? null : target.closest(MATERIAL_RIPPLE_TARGETS);
+  let directHost = target.closest(RIPPLE_TARGETS);
+  let materialHost = target.closest(MATERIAL_RIPPLE_TARGETS);
+  // Material buttons inside a direct ripple host (e.g. edit/delete buttons in
+  // announcement cards) should use the overlay ripple, not the ancestor host.
+  if (directHost && materialHost && directHost.contains(materialHost)) {
+    directHost = null;
+  } else if (materialHost && directHost && materialHost.contains(directHost)) {
+    materialHost = null;
+  }
   const host = directHost || materialHost;
   if (!host) return;
   if (
@@ -6539,7 +6546,7 @@ document.addEventListener('pointerdown', (event) => {
   ) {
     return;
   }
-  if (host.matches('.announcement') && target.closest('md-icon-button, button')) return;
+  if (host.matches('.announcement') && target.closest('button')) return;
 
   const now = performance.now();
   const lastTouch = recentTouches.get(host);
