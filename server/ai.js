@@ -274,12 +274,13 @@ export async function requestMemoOcr(settings, imageDataUrl) {
 }
 要求：
 1. 只提取图片中实际出现的备忘录内容，不要补充、猜测或编造图片中没有的信息。
-2. 按科目归类；同一科目的多条内容可以合并到同一个 content 中，用换行分隔。
+2. 按科目归类；同一科目的多条内容可以合并到同一个 content 中，用换行分隔，每条内容单独占一行。
 3. 保留原文中的日期、页码、数量、要求等关键信息，不要遗漏。
 4. 只更正非常明显的错别字、标点或语法错误；不确定的内容保持原样。
 5. 每处更正都必须在 corrections 中记录 original 和 corrected，且 corrected 必须原样出现在最终的 items 或 note 中；没有更正时返回空数组。
 6. 不要输出学生姓名、学号等与备忘录无关的个人信息。
-7. 如果图片中没有可识别的备忘录内容，返回 {"items":[],"note":"","corrections":[]}。`;
+7. 如果图片中没有可识别的备忘录内容，返回 {"items":[],"note":"","corrections":[]}。
+8. 如果某行以 # 或 ＃ 开头，表示该行不是作业（例如提醒或说明）；必须原样保留行首的 # 或 ＃ 及整行内容，不要删除、改写、移动，也不要放进 note，且不要把它当作错别字更正。`;
 
   const controller = new AbortController();
   const timeoutSeconds = Math.min(

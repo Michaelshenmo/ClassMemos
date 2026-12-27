@@ -1333,10 +1333,19 @@ function footerEl() {
 
 /* ------------------------------- Memo helpers ------------------------------- */
 
-function splitMemoLines(content) {
+function parseMemoLines(content) {
   return String(content ?? '')
     .split(/\r?\n/)
-    .filter((line) => line.trim() !== '');
+    .filter((line) => line.trim() !== '')
+    .map((raw, index) => {
+      const match = raw.match(/^\s*[#＃]\s*(.*)$/);
+      if (match) return { index, homework: false, text: match[1] };
+      return { index, homework: true, text: raw };
+    });
+}
+
+function nonHomeworkTag() {
+  return h('span', { class: 'memo-non-homework-tag', text: '非作业' });
 }
 
 function renderMemoContent(memo, options = {}) {
@@ -1384,18 +1393,30 @@ function renderMemoContent(memo, options = {}) {
         return;
       }
 
-      const lines = item.id ? splitMemoLines(item.content) : [];
+      const lines = item.id ? parseMemoLines(item.content) : [];
       const itemChildren = [head];
       if (!lines.length) {
         itemChildren.push(h('p', { class: 'memo-content', text: item.content }));
       } else {
         const linesWrap = h('div', { class: 'memo-lines' });
-        lines.forEach((lineText, lineIndex) => {
+        lines.forEach((line) => {
+          if (!line.homework) {
+            linesWrap.append(
+              h(
+                'div',
+                { class: 'memo-line memo-line-note' },
+                h('div', { class: 'memo-line-main' }, h('p', { class: 'memo-content', text: line.text })),
+                nonHomeworkTag()
+              )
+            );
+            return;
+          }
+          const lineIndex = line.index;
           const key = `${item.id}:${lineIndex}`;
           const doneAt = completions[key];
           const checkbox = h('md-checkbox', {
             checked: Boolean(doneAt),
-            'aria-label': `标记「${lineText}」为已完成`
+            'aria-label': `标记「${line.text}」为已完成`
           });
           const status = h('div', {
             class: 'memo-completion-time',
@@ -1408,7 +1429,7 @@ function renderMemoContent(memo, options = {}) {
             h(
               'div',
               { class: 'memo-line-main' },
-              h('p', { class: 'memo-content', text: lineText }),
+              h('p', { class: 'memo-content', text: line.text }),
               status
             )
           );
@@ -1540,6 +1561,11 @@ function memoEditor(initial, { onSave, onCancel }) {
     'div',
     {},
     h('h4', { style: { margin: '0 0 12px' }, text: '作业条目' }),
+    h('p', {
+      class: 'muted',
+      style: { margin: '0 0 12px' },
+      text: '每行一项作业；在行首加 # 可标记该行不是作业，不显示复选框。'
+    }),
     itemsWrap,
     h('div', { class: 'editor-actions' }, add),
     h('div', { style: { marginTop: '18px' } }, note),
@@ -1565,7 +1591,8 @@ function openMemoItemDialog(existing) {
         label: '作业内容',
         type: 'textarea',
         rows: 4,
-        value: existing ? existing.content || '' : ''
+        value: existing ? existing.content || '' : '',
+        supportingText: '每行一项作业；行首加 # 表示该行不是作业'
       }
     ],
     submitText: existing ? '保存' : '添加',
@@ -1969,6 +1996,9 @@ function openAiOcrDialog() {
     const hasNoteAddition = Boolean(note);
     const noteBadge = hasNoteAddition ? (currentNote ? '追加' : '新增') : '未变化';
     const noteBadgeClass = hasNoteAddition ? 'ai-change-new' : 'ai-change-same';
+    const hasNonHomework = result.items.some((item) =>
+      parseMemoLines(item.content).some((line) => !line.homework)
+    );
 
     const nodes = [
       h(
@@ -1986,6 +2016,9 @@ function openAiOcrDialog() {
             class: 'muted',
             text: `现有 ${currentItems.length} 项作业将保持不变。`
           })
+        : null,
+      hasNonHomework
+        ? h('p', { class: 'muted', text: '以 # 开头的行会保留为非作业，不参与完成勾选。' })
         : null,
       h(
         'div',
@@ -2387,6 +2420,7 @@ function openHistoryCompletionsDialog(memo) {
       const allLines = items.flatMap((item) =>
         (item.lines || []).map((line) => ({ ...line, itemId: item.id }))
       );
+      const homeworkLines = allLines.filter((line) => line.homework);
 
       const renderStudentList = () => {
         body.replaceChildren();
@@ -2394,7 +2428,7 @@ function openHistoryCompletionsDialog(memo) {
           h('p', {
             class: 'muted',
             style: { margin: '0' },
-            text: `共 ${students.length} 名学生 · ${allLines.length} 项作业`
+            text: `共 ${students.length} 名学生 · ${homeworkLines.length} 项作业`
           })
         );
         if (!students.length) {
@@ -2403,8 +2437,8 @@ function openHistoryCompletionsDialog(memo) {
         }
         const list = h('div', { class: 'completion-student-list' });
         students.forEach((student) => {
-          const done = allLines.filter((line) => student.completions?.[line.key]).length;
-          const allDone = allLines.length > 0 && done === allLines.length;
+          const done = homeworkLines.filter((line) => student.completions?.[line.key]).length;
+          const allDone = homeworkLines.length > 0 && done === homeworkLines.length;
           const name = student.displayName || student.username;
           const showUsername = student.username && student.username !== name;
           list.append(
@@ -2425,7 +2459,7 @@ function openHistoryCompletionsDialog(memo) {
               ),
               h('span', {
                 class: `completion-student-count${allDone ? ' all-done' : ''}`,
-                text: `${done}/${allLines.length} 已完成`
+                text: `${done}/${homeworkLines.length} 已完成`
               }),
               iconEl({ text: 'chevron_right' })
             )
@@ -2437,7 +2471,7 @@ function openHistoryCompletionsDialog(memo) {
       const renderStudentDetail = (student) => {
         body.replaceChildren();
         const name = student.displayName || student.username;
-        const done = allLines.filter((line) => student.completions?.[line.key]).length;
+        const done = homeworkLines.filter((line) => student.completions?.[line.key]).length;
         const back = h(
           'md-text-button',
           { '@click': renderStudentList },
@@ -2450,7 +2484,7 @@ function openHistoryCompletionsDialog(memo) {
             { class: 'completion-detail-bar' },
             back,
             h('div', { class: 'spacer' }),
-            h('span', { class: 'muted', text: `${done}/${allLines.length} 已完成` })
+            h('span', { class: 'muted', text: `${done}/${homeworkLines.length} 已完成` })
           ),
           h(
             'div',
@@ -2483,6 +2517,21 @@ function openHistoryCompletionsDialog(memo) {
           } else {
             const linesEl = h('div', { class: 'completion-detail-lines' });
             itemLines.forEach((line) => {
+              if (!line.homework) {
+                linesEl.append(
+                  h(
+                    'div',
+                    { class: 'completion-detail-line completion-detail-line-note' },
+                    h(
+                      'div',
+                      { class: 'completion-detail-line-head' },
+                      h('span', { class: 'completion-detail-line-text', text: line.text }),
+                      nonHomeworkTag()
+                    )
+                  )
+                );
+                return;
+              }
               const completedAt = student.completions?.[line.key] || '';
               const isDone = Boolean(completedAt);
               linesEl.append(

@@ -43,10 +43,15 @@ function findClass(db, classId) {
 
 /* --------------------------- Completion helpers --------------------------- */
 
-function contentLines(content) {
+function parseContentLines(content) {
   return String(content ?? '')
     .split(/\r?\n/)
-    .filter((line) => line.trim() !== '');
+    .filter((line) => line.trim() !== '')
+    .map((raw) => {
+      const match = raw.match(/^\s*[#＃]\s*(.*)$/);
+      if (match) return { text: match[1], homework: false };
+      return { text: raw, homework: true };
+    });
 }
 
 function completionKey(itemId, lineIndex) {
@@ -57,10 +62,9 @@ function validCompletionKeys(memo) {
   const keys = new Set();
   for (const item of (memo && memo.items) || []) {
     if (!item || !item.id) continue;
-    const lineCount = contentLines(item.content).length;
-    for (let index = 0; index < lineCount; index += 1) {
-      keys.add(completionKey(item.id, index));
-    }
+    parseContentLines(item.content).forEach((line, index) => {
+      if (line.homework) keys.add(completionKey(item.id, index));
+    });
   }
   return keys;
 }
@@ -374,8 +378,9 @@ router.put('/classes/:classId/memo/items/:itemId/completion', requireAuth, (req,
     return;
   }
   const lineIndex = Number(req.body?.lineIndex);
-  const lineCount = contentLines(item.content).length;
-  if (!Number.isInteger(lineIndex) || lineIndex < 0 || lineIndex >= lineCount) {
+  const lines = parseContentLines(item.content);
+  const line = Number.isInteger(lineIndex) && lineIndex >= 0 ? lines[lineIndex] : null;
+  if (!line || !line.homework) {
     res.status(400).json({ error: '作业行不存在' });
     return;
   }
@@ -454,10 +459,11 @@ router.get('/classes/:classId/history/:id/completions', requireAuth, (req, res) 
       id: item.id,
       subject: item.subject || '',
       content: item.content || '',
-      lines: contentLines(item.content).map((text, index) => ({
+      lines: parseContentLines(item.content).map((line, index) => ({
         index,
-        key: completionKey(item.id, index),
-        text
+        homework: line.homework,
+        key: line.homework ? completionKey(item.id, index) : null,
+        text: line.text
       }))
     }));
   const students = classStudents(ctx.db, ctx.cls.id).map((student) => ({
