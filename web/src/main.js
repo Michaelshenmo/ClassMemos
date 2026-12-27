@@ -5574,7 +5574,6 @@ async function renderOAuthSettingsCard() {
         enabledSwitch
       )
     ),
-    h('div', { class: 'actions', style: { marginTop: '12px' } }, save),
     h(
       'div',
       { class: 'oauth-endpoints' },
@@ -5599,7 +5598,8 @@ async function renderOAuthSettingsCard() {
       { class: 'oauth-section' },
       h('div', { class: 'oauth-section-head' }, h('h4', { text: '用户 OAuth 授权' })),
       authorizationList
-    )
+    ),
+    h('div', { class: 'actions', style: { marginTop: '16px' } }, save)
   );
 }
 
