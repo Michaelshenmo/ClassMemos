@@ -1344,9 +1344,7 @@ function parseMemoLines(content) {
     });
 }
 
-function nonHomeworkTag() {
-  return h('span', { class: 'memo-non-homework-tag', text: '非作业' });
-}
+
 
 function renderMemoContent(memo, options = {}) {
   const wrap = h('div', {});
@@ -1405,8 +1403,7 @@ function renderMemoContent(memo, options = {}) {
               h(
                 'div',
                 { class: 'memo-line memo-line-note' },
-                h('div', { class: 'memo-line-main' }, h('p', { class: 'memo-content', text: line.text })),
-                nonHomeworkTag()
+                h('div', { class: 'memo-line-main' }, h('p', { class: 'memo-content', text: line.text }))
               )
             );
             return;
@@ -2525,8 +2522,7 @@ function openHistoryCompletionsDialog(memo) {
                     h(
                       'div',
                       { class: 'completion-detail-line-head' },
-                      h('span', { class: 'completion-detail-line-text', text: line.text }),
-                      nonHomeworkTag()
+                      h('span', { class: 'completion-detail-line-text', text: line.text })
                     )
                   )
                 );

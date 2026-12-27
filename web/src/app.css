@@ -483,17 +483,6 @@ md-icon-button {
   color: var(--md-sys-color-on-surface-variant);
 }
 
-.memo-non-homework-tag {
-  flex-shrink: 0;
-  margin-top: 1px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--md-sys-color-surface-variant);
-  color: var(--md-sys-color-on-surface-variant);
-  font-size: 0.72rem;
-  white-space: nowrap;
-}
-
 .memo-completion-time {
   margin-top: 4px;
   color: var(--md-sys-color-primary);
