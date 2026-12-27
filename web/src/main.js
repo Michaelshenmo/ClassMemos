@@ -6346,7 +6346,9 @@ async function renderAbout(main) {
           title: data.updateError
         },
         iconEl({ text: 'close' }),
-        h('span', { text: '更新检查失败，请重试' })
+        h('span', {
+          text: `更新检查失败，请重试${data.updateError ? `：${data.updateError}` : ''}`
+        })
       )
     );
   } else if (data.hasUpdate && latest) {
