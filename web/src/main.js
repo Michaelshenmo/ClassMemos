@@ -1039,10 +1039,10 @@ const NAV_MENU = [
       { key: 'manage', sub: 'users', label: '用户管理', icon: 'group', perm: 'admin.view_class_users' },
       { key: 'manage', sub: 'groups', label: '用户组管理', icon: 'groups', perm: 'admin.edit_groups_of_all' },
       { key: 'manage', sub: 'classes', label: '班级管理', icon: 'school', perm: 'admin.view_classes' },
-      { key: 'manage', sub: 'login', label: '登录设置', icon: 'login', perm: 'admin.edit_settings' },
-      { key: 'manage', sub: 'oauth', label: 'OAuth 设置', icon: 'shield', perm: 'admin.edit_settings' },
+      { key: 'manage', sub: 'login', label: '登录设置', icon: 'login', perm: 'admin.edit_login_settings' },
+      { key: 'manage', sub: 'oauth', label: 'OAuth 设置', icon: 'shield', perm: 'admin.edit_oauth_settings' },
       { key: 'manage', sub: 'ai', label: 'AI设置', icon: 'smart_toy', perm: 'admin.edit_ai_settings' },
-      { key: 'manage', sub: 'ai-logs', label: 'AI使用记录', icon: 'history', perm: 'admin.edit_ai_settings' },
+      { key: 'manage', sub: 'ai-logs', label: 'AI使用记录', icon: 'history', perm: 'admin.view_ai_logs' },
       { key: 'manage', sub: 'settings', label: '系统设置', icon: 'settings', perm: 'admin.edit_settings' }
     ]
   }
@@ -1052,8 +1052,11 @@ function canAccessAdminMenu() {
   return (
     can('admin.view_class_users') ||
     can('admin.view_classes') ||
+    can('admin.edit_login_settings') ||
+    can('admin.edit_oauth_settings') ||
     can('admin.edit_settings') ||
     can('admin.edit_ai_settings') ||
+    can('admin.view_ai_logs') ||
     can('admin.edit_groups_of_all')
   );
 }
@@ -4240,8 +4243,11 @@ async function renderManage(main) {
   const adminAccess =
     can('admin.view_class_users') ||
     can('admin.view_classes') ||
+    can('admin.edit_login_settings') ||
+    can('admin.edit_oauth_settings') ||
     can('admin.edit_settings') ||
     can('admin.edit_ai_settings') ||
+    can('admin.view_ai_logs') ||
     can('admin.edit_groups_of_all');
   if (!adminAccess) {
     main.append(emptyState('lock', '你没有权限访问管理后台。'));
@@ -4270,10 +4276,10 @@ async function renderManage(main) {
     users: can('admin.view_class_users'),
     groups: can('admin.edit_groups_of_all'),
     classes: can('admin.view_classes'),
-    login: can('admin.edit_settings'),
-    oauth: can('admin.edit_settings'),
+    login: can('admin.edit_login_settings'),
+    oauth: can('admin.edit_oauth_settings'),
     ai: can('admin.edit_ai_settings'),
-    'ai-logs': can('admin.edit_ai_settings'),
+    'ai-logs': can('admin.view_ai_logs'),
     settings: can('admin.edit_settings')
   };
   if (!allowed[state.manage.view]) {
@@ -6309,8 +6315,11 @@ function normalizeView() {
     manage:
       can('admin.view_class_users') ||
       can('admin.view_classes') ||
+      can('admin.edit_login_settings') ||
+      can('admin.edit_oauth_settings') ||
       can('admin.edit_settings') ||
       can('admin.edit_ai_settings') ||
+      can('admin.view_ai_logs') ||
       can('admin.edit_groups_of_all')
   };
   if (!allowed[state.view]) {

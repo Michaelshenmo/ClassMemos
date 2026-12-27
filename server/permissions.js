@@ -64,7 +64,10 @@ export const PERMISSION_GROUPS = [
       { key: 'admin.edit_groups_of_all', label: '允许编辑全部用户所属用户组', need: 'admin.edit_all_users', dangerous: true },
       { key: 'admin.view_classes', label: '允许查看班级列表' },
       { key: 'admin.edit_classes', label: '允许编辑班级列表', need: 'admin.view_classes', dangerous: true },
+      { key: 'admin.edit_login_settings', label: '允许修改登录设置', dangerous: true },
+      { key: 'admin.edit_oauth_settings', label: '允许修改 OAuth 设置', dangerous: true },
       { key: 'admin.edit_ai_settings', label: '允许修改 AI 设置', dangerous: true },
+      { key: 'admin.view_ai_logs', label: '允许查看 AI 使用记录' },
       { key: 'admin.edit_settings', label: '允许修改系统设置', dangerous: true }
     ]
   }
@@ -239,7 +242,10 @@ export function canAccessAdmin(perms) {
     perms.has('admin.view_class_users') ||
     perms.has('admin.view_classes') ||
     perms.has('admin.edit_settings') ||
+    perms.has('admin.edit_login_settings') ||
+    perms.has('admin.edit_oauth_settings') ||
     perms.has('admin.edit_ai_settings') ||
+    perms.has('admin.view_ai_logs') ||
     perms.has('admin.edit_groups_of_all')
   );
 }

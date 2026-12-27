@@ -268,7 +268,7 @@ router.post('/admin/ai-settings/reset', requireAuth, (req, res) => {
 router.get('/admin/ai-logs', requireAuth, (req, res) => {
   const db = loadDb();
   const perms = permsOf(db, req);
-  if (!perms.has('admin.edit_ai_settings')) {
+  if (!perms.has('admin.view_ai_logs')) {
     res.status(403).json({ error: '无权查看 AI 使用记录' });
     return;
   }
@@ -294,7 +294,7 @@ router.get('/admin/ai-logs', requireAuth, (req, res) => {
 router.put('/admin/login-settings', requireAuth, (req, res) => {
   const db = loadDb();
   const perms = permsOf(db, req);
-  if (!perms.has('admin.edit_settings')) {
+  if (!perms.has('admin.edit_login_settings')) {
     res.status(403).json({ error: '无权修改登录设置' });
     return;
   }

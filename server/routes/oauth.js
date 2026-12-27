@@ -92,7 +92,7 @@ function adminOAuthData(db) {
 }
 
 function requireSettingsPermission(db, req, res) {
-  if (resolvePermissions(db, req.user).has('admin.edit_settings')) return true;
+  if (resolvePermissions(db, req.user).has('admin.edit_oauth_settings')) return true;
   res.status(403).json({ error: '无权管理 OAuth 设置' });
   return false;
 }
