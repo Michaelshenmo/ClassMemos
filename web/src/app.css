@@ -2874,7 +2874,7 @@ md-icon-button .mi-svg {
 
 .about-update-banner.loading md-circular-progress {
   --md-circular-progress-size: 24px;
-  --md-circular-progress-active-indicator-width: 8;
+  --md-circular-progress-active-indicator-width: 12.5;
   --md-circular-progress-active-indicator-color: currentColor;
   flex-shrink: 0;
 }
