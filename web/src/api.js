@@ -71,10 +71,10 @@ export const api = {
     request(`/api/classes/${classId}/memo/items/${itemId}`, { method: 'PUT', body: payload }),
   deleteMemoItem: (classId, itemId) =>
     request(`/api/classes/${classId}/memo/items/${itemId}`, { method: 'DELETE' }),
-  setMemoCompletion: (classId, itemId, completed) =>
+  setMemoCompletion: (classId, itemId, lineIndex, completed) =>
     request(`/api/classes/${classId}/memo/items/${itemId}/completion`, {
       method: 'PUT',
-      body: { completed }
+      body: { lineIndex, completed }
     }),
   saveMemoNote: (classId, note) =>
     request(`/api/classes/${classId}/memo/note`, { method: 'PUT', body: { note } }),

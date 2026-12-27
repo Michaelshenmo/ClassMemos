@@ -449,28 +449,38 @@ md-icon-button {
   color: var(--md-sys-color-on-surface);
 }
 
-.memo-item-completable {
+.memo-lines {
+  display: grid;
+  gap: 8px;
+}
+
+.memo-line {
   display: flex;
   align-items: flex-start;
   gap: 10px;
 }
 
-.memo-item-completable.memo-item-done {
-  border-color: color-mix(in srgb, var(--md-sys-color-primary) 45%, var(--md-sys-color-outline-variant));
+.memo-line + .memo-line {
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 65%, transparent);
 }
 
-.memo-item-check {
+.memo-line-check {
   flex: 0 0 auto;
-  padding-top: 2px;
+  padding-top: 1px;
 }
 
-.memo-item-main {
+.memo-line-main {
   flex: 1;
   min-width: 0;
 }
 
+.memo-line.done .memo-content {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
 .memo-completion-time {
-  margin-top: 8px;
+  margin-top: 4px;
   color: var(--md-sys-color-primary);
   font-size: 0.8rem;
 }
@@ -2731,7 +2741,7 @@ md-icon-button .mi-svg {
   box-sizing: border-box;
 }
 
-.completion-dialog-content {
+.completion-dialog > * {
   min-width: 0;
   max-width: 100%;
   box-sizing: border-box;
@@ -2754,6 +2764,7 @@ md-icon-button .mi-svg {
 }
 
 .completion-student-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -2766,7 +2777,13 @@ md-icon-button .mi-svg {
   font: inherit;
   text-align: left;
   cursor: pointer;
+  overflow: hidden;
   transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.completion-student-row > :not(.ripple-container) {
+  position: relative;
+  z-index: 1;
 }
 
 .completion-student-row:hover {
@@ -2839,20 +2856,40 @@ md-icon-button .mi-svg {
   background: var(--md-sys-color-surface-container);
 }
 
-.completion-detail-item.done {
-  border-color: color-mix(in srgb, var(--md-sys-color-primary) 45%, var(--md-sys-color-outline-variant));
-}
-
 .completion-detail-item-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 .completion-detail-item-head .memo-subject {
   flex: 1;
   min-width: 0;
+}
+
+.completion-detail-lines {
+  display: grid;
+  gap: 10px;
+}
+
+.completion-detail-line {
+  padding-top: 10px;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.completion-detail-line-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.completion-detail-line-text {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.55;
 }
 
 .completion-detail-status {
@@ -2875,7 +2912,7 @@ md-icon-button .mi-svg {
 }
 
 .completion-detail-time {
-  margin-top: 8px;
+  margin-top: 4px;
   color: var(--md-sys-color-on-surface-variant);
   font-size: 0.8rem;
 }

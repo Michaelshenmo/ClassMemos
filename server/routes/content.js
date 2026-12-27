@@ -43,28 +43,49 @@ function findClass(db, classId) {
 
 /* --------------------------- Completion helpers --------------------------- */
 
+function contentLines(content) {
+  return String(content ?? '')
+    .split(/\r?\n/)
+    .filter((line) => line.trim() !== '');
+}
+
+function completionKey(itemId, lineIndex) {
+  return `${itemId}:${lineIndex}`;
+}
+
+function validCompletionKeys(memo) {
+  const keys = new Set();
+  for (const item of (memo && memo.items) || []) {
+    if (!item || !item.id) continue;
+    const lineCount = contentLines(item.content).length;
+    for (let index = 0; index < lineCount; index += 1) {
+      keys.add(completionKey(item.id, index));
+    }
+  }
+  return keys;
+}
+
 function userCompletionsFor(memo, userId) {
   const raw = memo && memo.completions && memo.completions[userId];
   if (!raw || typeof raw !== 'object') return {};
+  const valid = validCompletionKeys(memo);
   const out = {};
-  for (const item of memo.items || []) {
-    if (!item || !item.id) continue;
-    const completedAt = raw[item.id];
-    if (typeof completedAt === 'string' && completedAt) out[item.id] = completedAt;
+  for (const [key, completedAt] of Object.entries(raw)) {
+    if (valid.has(key) && typeof completedAt === 'string' && completedAt) out[key] = completedAt;
   }
   return out;
 }
 
 function pruneCompletions(memo) {
   if (!memo || !memo.completions || typeof memo.completions !== 'object') return;
-  const itemIds = new Set((memo.items || []).map((item) => item && item.id).filter(Boolean));
+  const valid = validCompletionKeys(memo);
   for (const [userId, map] of Object.entries(memo.completions)) {
     if (!map || typeof map !== 'object') {
       delete memo.completions[userId];
       continue;
     }
-    for (const itemId of Object.keys(map)) {
-      if (!itemIds.has(itemId)) delete map[itemId];
+    for (const key of Object.keys(map)) {
+      if (!valid.has(key)) delete map[key];
     }
     if (!Object.keys(map).length) delete memo.completions[userId];
   }
@@ -275,6 +296,7 @@ router.put('/classes/:classId/memo/items/:itemId', requireAuth, (req, res) => {
     res.status(400).json({ error: '科目和内容不能同时为空' });
     return;
   }
+  pruneCompletions(memo);
   touchMemo(memo, req);
   saveDb(ctx.db);
   res.json({ ok: true, item, memo: serializeMemo(memo) });
@@ -351,24 +373,33 @@ router.put('/classes/:classId/memo/items/:itemId/completion', requireAuth, (req,
     res.status(404).json({ error: '该科目不存在' });
     return;
   }
+  const lineIndex = Number(req.body?.lineIndex);
+  const lineCount = contentLines(item.content).length;
+  if (!Number.isInteger(lineIndex) || lineIndex < 0 || lineIndex >= lineCount) {
+    res.status(400).json({ error: '作业行不存在' });
+    return;
+  }
   if (!memo.completions || typeof memo.completions !== 'object') memo.completions = {};
   const userId = req.user.id;
+  const key = completionKey(item.id, lineIndex);
   const completed = Boolean(req.body?.completed);
   let completedAt = null;
   if (completed) {
     if (!memo.completions[userId] || typeof memo.completions[userId] !== 'object') {
       memo.completions[userId] = {};
     }
-    completedAt = memo.completions[userId][item.id] || new Date().toISOString();
-    memo.completions[userId][item.id] = completedAt;
+    completedAt = memo.completions[userId][key] || new Date().toISOString();
+    memo.completions[userId][key] = completedAt;
   } else if (memo.completions[userId] && typeof memo.completions[userId] === 'object') {
-    delete memo.completions[userId][item.id];
+    delete memo.completions[userId][key];
     if (!Object.keys(memo.completions[userId]).length) delete memo.completions[userId];
   }
   saveDb(ctx.db);
   res.json({
     ok: true,
     itemId: item.id,
+    lineIndex,
+    key,
     completed,
     completedAt: completed ? completedAt : null
   });
@@ -419,7 +450,16 @@ router.get('/classes/:classId/history/:id/completions', requireAuth, (req, res) 
   }
   const items = (memo.items || [])
     .filter((item) => item && item.id)
-    .map((item) => ({ id: item.id, subject: item.subject || '', content: item.content || '' }));
+    .map((item) => ({
+      id: item.id,
+      subject: item.subject || '',
+      content: item.content || '',
+      lines: contentLines(item.content).map((text, index) => ({
+        index,
+        key: completionKey(item.id, index),
+        text
+      }))
+    }));
   const students = classStudents(ctx.db, ctx.cls.id).map((student) => ({
     ...student,
     completions: userCompletionsFor(memo, student.id)

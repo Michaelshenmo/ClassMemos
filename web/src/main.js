@@ -1333,6 +1333,12 @@ function footerEl() {
 
 /* ------------------------------- Memo helpers ------------------------------- */
 
+function splitMemoLines(content) {
+  return String(content ?? '')
+    .split(/\r?\n/)
+    .filter((line) => line.trim() !== '');
+}
+
 function renderMemoContent(memo, options = {}) {
   const wrap = h('div', {});
   const items = memo.items || [];
@@ -1372,48 +1378,64 @@ function renderMemoContent(memo, options = {}) {
             hasActions ? actions : null
           )
         : null;
-      const content = h('p', { class: 'memo-content', text: item.content });
 
       if (!showCompletion) {
-        list.append(h('div', { class: 'memo-item' }, head, content));
+        list.append(h('div', { class: 'memo-item' }, head, h('p', { class: 'memo-content', text: item.content })));
         return;
       }
 
-      const doneAt = item.id ? completions[item.id] : '';
-      const checkbox = h('md-checkbox', {
-        checked: Boolean(doneAt),
-        'aria-label': item.subject ? `标记「${item.subject}」为已完成` : '标记作业为已完成'
-      });
-      const status = h('div', {
-        class: 'memo-completion-time',
-        text: doneAt ? `完成时间：${formatDate(doneAt)}` : ''
-      });
-      const itemEl = h(
-        'div',
-        { class: `memo-item memo-item-completable${doneAt ? ' memo-item-done' : ''}` },
-        h('div', { class: 'memo-item-check' }, checkbox),
-        h('div', { class: 'memo-item-main' }, head, content, status)
-      );
-      checkbox.addEventListener('change', async () => {
-        const next = Boolean(checkbox.checked);
-        checkbox.disabled = true;
-        try {
-          const timestamp = await options.onToggleCompletion(item, next);
-          if (next) {
-            status.textContent = `完成时间：${formatDate(timestamp || new Date().toISOString())}`;
-            itemEl.classList.add('memo-item-done');
-          } else {
-            status.textContent = '';
-            itemEl.classList.remove('memo-item-done');
-          }
-        } catch (err) {
-          checkbox.checked = !next;
-          handleError(err);
-        } finally {
-          checkbox.disabled = false;
-        }
-      });
-      list.append(itemEl);
+      const lines = item.id ? splitMemoLines(item.content) : [];
+      const itemChildren = [head];
+      if (!lines.length) {
+        itemChildren.push(h('p', { class: 'memo-content', text: item.content }));
+      } else {
+        const linesWrap = h('div', { class: 'memo-lines' });
+        lines.forEach((lineText, lineIndex) => {
+          const key = `${item.id}:${lineIndex}`;
+          const doneAt = completions[key];
+          const checkbox = h('md-checkbox', {
+            checked: Boolean(doneAt),
+            'aria-label': `标记「${lineText}」为已完成`
+          });
+          const status = h('div', {
+            class: 'memo-completion-time',
+            text: doneAt ? `完成时间：${formatDate(doneAt)}` : ''
+          });
+          const lineEl = h(
+            'div',
+            { class: `memo-line${doneAt ? ' done' : ''}` },
+            h('div', { class: 'memo-line-check' }, checkbox),
+            h(
+              'div',
+              { class: 'memo-line-main' },
+              h('p', { class: 'memo-content', text: lineText }),
+              status
+            )
+          );
+          checkbox.addEventListener('change', async () => {
+            const next = Boolean(checkbox.checked);
+            checkbox.disabled = true;
+            try {
+              const timestamp = await options.onToggleCompletion(item, lineIndex, next);
+              if (next) {
+                status.textContent = `完成时间：${formatDate(timestamp || new Date().toISOString())}`;
+                lineEl.classList.add('done');
+              } else {
+                status.textContent = '';
+                lineEl.classList.remove('done');
+              }
+            } catch (err) {
+              checkbox.checked = !next;
+              handleError(err);
+            } finally {
+              checkbox.disabled = false;
+            }
+          });
+          linesWrap.append(lineEl);
+        });
+        itemChildren.push(linesWrap);
+      }
+      list.append(h('div', { class: 'memo-item' }, ...itemChildren));
     });
     wrap.append(list);
   }
@@ -2184,12 +2206,13 @@ async function renderToday(main) {
       renderMemoContent(memo, {
         ...(canEdit ? { onEdit: (item) => openMemoItemDialog(item), onDelete: deleteMemoItem } : {}),
         completions: data.completions || {},
-        onToggleCompletion: async (item, completed) => {
-          const res = await api.setMemoCompletion(cls.id, item.id, completed);
+        onToggleCompletion: async (item, lineIndex, completed) => {
+          const res = await api.setMemoCompletion(cls.id, item.id, lineIndex, completed);
           const timestamp = completed ? res?.completedAt || new Date().toISOString() : '';
+          const key = `${item.id}:${lineIndex}`;
           if (!data.completions) data.completions = {};
-          if (timestamp) data.completions[item.id] = timestamp;
-          else delete data.completions[item.id];
+          if (timestamp) data.completions[key] = timestamp;
+          else delete data.completions[key];
           return timestamp;
         }
       })
@@ -2336,9 +2359,9 @@ function openHistoryCompletionsDialog(memo) {
   const body = h('div', { class: 'completion-dialog-body' }, loadingBlock('正在加载完成情况'));
   const dlg = h(
     'md-dialog',
-    { class: 'completion-dialog' },
+    {},
     h('div', { slot: 'headline', text: `完成情况 · ${formatDay(memo.date)}` }),
-    h('div', { slot: 'content', class: 'dialog-form completion-dialog-content' }, body),
+    h('div', { slot: 'content', class: 'dialog-form completion-dialog' }, body),
     h(
       'div',
       { slot: 'actions' },
@@ -2354,6 +2377,9 @@ function openHistoryCompletionsDialog(memo) {
     .then((data) => {
       const items = data.items || [];
       const students = data.students || [];
+      const allLines = items.flatMap((item) =>
+        (item.lines || []).map((line) => ({ ...line, itemId: item.id }))
+      );
 
       const renderStudentList = () => {
         body.replaceChildren();
@@ -2361,7 +2387,7 @@ function openHistoryCompletionsDialog(memo) {
           h('p', {
             class: 'muted',
             style: { margin: '0' },
-            text: `共 ${students.length} 名学生 · ${items.length} 项作业`
+            text: `共 ${students.length} 名学生 · ${allLines.length} 项作业`
           })
         );
         if (!students.length) {
@@ -2370,8 +2396,8 @@ function openHistoryCompletionsDialog(memo) {
         }
         const list = h('div', { class: 'completion-student-list' });
         students.forEach((student) => {
-          const done = items.filter((item) => student.completions?.[item.id]).length;
-          const allDone = items.length > 0 && done === items.length;
+          const done = allLines.filter((line) => student.completions?.[line.key]).length;
+          const allDone = allLines.length > 0 && done === allLines.length;
           const name = student.displayName || student.username;
           const showUsername = student.username && student.username !== name;
           list.append(
@@ -2392,7 +2418,7 @@ function openHistoryCompletionsDialog(memo) {
               ),
               h('span', {
                 class: `completion-student-count${allDone ? ' all-done' : ''}`,
-                text: `${done}/${items.length} 已完成`
+                text: `${done}/${allLines.length} 已完成`
               }),
               iconEl({ text: 'chevron_right' })
             )
@@ -2404,7 +2430,7 @@ function openHistoryCompletionsDialog(memo) {
       const renderStudentDetail = (student) => {
         body.replaceChildren();
         const name = student.displayName || student.username;
-        const done = items.filter((item) => student.completions?.[item.id]).length;
+        const done = allLines.filter((line) => student.completions?.[line.key]).length;
         const back = h(
           'md-text-button',
           { '@click': renderStudentList },
@@ -2417,7 +2443,7 @@ function openHistoryCompletionsDialog(memo) {
             { class: 'completion-detail-bar' },
             back,
             h('div', { class: 'spacer' }),
-            h('span', { class: 'muted', text: `${done}/${items.length} 已完成` })
+            h('span', { class: 'muted', text: `${done}/${allLines.length} 已完成` })
           ),
           h(
             'div',
@@ -2434,29 +2460,47 @@ function openHistoryCompletionsDialog(memo) {
         }
         const list = h('div', { class: 'completion-detail-list' });
         items.forEach((item) => {
-          const completedAt = student.completions?.[item.id] || '';
-          const isDone = Boolean(completedAt);
-          list.append(
+          const itemLines = item.lines || [];
+          const itemEl = h(
+            'div',
+            { class: 'completion-detail-item' },
             h(
               'div',
-              { class: `completion-detail-item${isDone ? ' done' : ''}` },
-              h(
-                'div',
-                { class: 'completion-detail-item-head' },
-                iconEl({ text: 'assignment' }),
-                h('span', { class: 'memo-subject', text: item.subject || '未命名科目' }),
-                h('span', {
-                  class: `completion-detail-status ${isDone ? 'done' : 'todo'}`,
-                  text: isDone ? '已完成' : '未完成'
-                })
-              ),
-              item.content ? h('p', { class: 'memo-content', text: item.content }) : null,
-              h('div', {
-                class: 'completion-detail-time',
-                text: isDone ? `完成时间：${formatDate(completedAt)}` : '完成时间：—'
-              })
+              { class: 'completion-detail-item-head' },
+              iconEl({ text: 'assignment' }),
+              h('span', { class: 'memo-subject', text: item.subject || '未命名科目' })
             )
           );
+          if (!itemLines.length) {
+            itemEl.append(h('p', { class: 'muted', style: { margin: '0' }, text: '无作业内容' }));
+          } else {
+            const linesEl = h('div', { class: 'completion-detail-lines' });
+            itemLines.forEach((line) => {
+              const completedAt = student.completions?.[line.key] || '';
+              const isDone = Boolean(completedAt);
+              linesEl.append(
+                h(
+                  'div',
+                  { class: `completion-detail-line${isDone ? ' done' : ''}` },
+                  h(
+                    'div',
+                    { class: 'completion-detail-line-head' },
+                    h('span', { class: 'completion-detail-line-text', text: line.text }),
+                    h('span', {
+                      class: `completion-detail-status ${isDone ? 'done' : 'todo'}`,
+                      text: isDone ? '已完成' : '未完成'
+                    })
+                  ),
+                  h('div', {
+                    class: 'completion-detail-time',
+                    text: isDone ? `完成时间：${formatDate(completedAt)}` : '完成时间：—'
+                  })
+                )
+              );
+            });
+            itemEl.append(linesEl);
+          }
+          list.append(itemEl);
         });
         body.append(list);
       };
@@ -5834,7 +5878,7 @@ async function boot() {
  * waiting for the expand animation to finish. Only one ripple is created per
  * press, including WebViews that synthesize a mouse event after a touch.
  */
-const RIPPLE_TARGETS = '.side-item, .side-sub-item, .user-chip, .history-head';
+const RIPPLE_TARGETS = '.side-item, .side-sub-item, .user-chip, .history-head, .completion-student-row';
 const MATERIAL_RIPPLE_TARGETS =
   'md-filled-button, md-filled-tonal-button, md-outlined-button, md-text-button, md-icon-button';
 const activeRipples = new Map();
