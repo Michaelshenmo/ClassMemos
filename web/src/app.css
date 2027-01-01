@@ -2810,7 +2810,15 @@ md-icon-button .mi-svg {
 .about-github {
   color: var(--md-sys-color-primary);
   font-size: 0.9rem;
+  font-weight: 500;
+  text-decoration: none;
   overflow-wrap: anywhere;
+  transition: color 0.15s ease, opacity 0.15s ease;
+}
+
+.about-github:hover {
+  text-decoration: underline;
+  opacity: 0.85;
 }
 
 .about-versions {
