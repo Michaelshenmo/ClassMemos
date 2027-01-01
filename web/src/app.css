@@ -1561,8 +1561,9 @@ md-icon-button {
   z-index: 400;
   padding: 12px 20px;
   border-radius: 12px;
-  background: var(--md-sys-color-inverse-surface);
-  color: var(--md-sys-color-inverse-on-surface);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-on-surface);
   box-shadow: var(--app-shadow-lg);
   opacity: 0;
   pointer-events: none;
