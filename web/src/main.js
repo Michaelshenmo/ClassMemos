@@ -5392,17 +5392,20 @@ async function renderCaptchaSettings(main) {
   const scriptUrl = h('md-outlined-text-field', {
     class: 'field',
     label: 'reCAPTCHA 脚本地址（留空使用默认）',
-    value: data.scriptUrl || ''
+    value: data.scriptUrl || '',
+    placeholder: defaults.scriptUrl || 'https://www.recaptcha.net/recaptcha/api.js?render=explicit'
   });
   const verifyUrl = h('md-outlined-text-field', {
     class: 'field',
     label: 'reCAPTCHA 验证地址（留空使用默认）',
-    value: data.verifyUrl || ''
+    value: data.verifyUrl || '',
+    placeholder: defaults.verifyUrl || 'https://www.recaptcha.net/recaptcha/api/siteverify'
   });
   const proxyUrl = h('md-outlined-text-field', {
     class: 'field',
     label: '验证代理地址（可选）',
-    value: data.proxyUrl || ''
+    value: data.proxyUrl || '',
+    placeholder: 'http://127.0.0.1:7890'
   });
 
   const openTestDialog = () => {
