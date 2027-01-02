@@ -481,7 +481,6 @@ function renderLogin() {
     type: 'password',
     required: true
   });
-  const errorText = h('p', { class: 'error-text hidden' });
   const submit = h(
     'md-filled-button',
     { type: 'submit', style: { width: '100%' } },
@@ -494,22 +493,18 @@ function renderLogin() {
     {
       '@submit': async (e) => {
         e.preventDefault();
-        errorText.textContent = '';
-        errorText.classList.add('hidden');
         submit.disabled = true;
         try {
           await api.login({ username: username.value, password: password.value });
           await afterLogin();
         } catch (err) {
-          errorText.textContent = err.message || '登录失败';
-          errorText.classList.remove('hidden');
+          toast(err.message || '登录失败', true);
           submit.disabled = false;
         }
       }
     },
     username,
     password,
-    errorText,
     h('div', { class: 'actions' }, submit)
   );
 
@@ -585,6 +580,7 @@ async function renderDeviceLogin() {
   try {
     data = await api.devicePreview(params);
   } catch (err) {
+    toast(err?.message || '设备登录失败', true);
     renderDeviceFailure(panel, brand, err, params);
     return;
   }
@@ -601,17 +597,13 @@ async function renderDeviceLogin() {
         style: { marginTop: '16px' }
       })
     : null;
-  const errorText = h('p', { class: 'error-text hidden' });
   const loginBtn = h(
     'md-filled-button',
     {
       style: { width: '100%' },
       '@click': async () => {
-        errorText.textContent = '';
-        errorText.classList.add('hidden');
         if (requirePassword && !passwordField.value) {
-          errorText.textContent = '请输入登录密码';
-          errorText.classList.remove('hidden');
+          toast('请输入登录密码', true);
           return;
         }
         loginBtn.disabled = true;
@@ -620,10 +612,14 @@ async function renderDeviceLogin() {
             ...params,
             password: passwordField ? passwordField.value : ''
           });
+          try {
+            sessionStorage.setItem('std_flash_toast', '登录成功');
+          } catch {
+            /* ignore storage errors */
+          }
           window.location.replace(cleanDeviceUrl() || '/');
         } catch (err) {
-          errorText.textContent = err.message || '设备登录失败';
-          errorText.classList.remove('hidden');
+          toast(err.message || '设备登录失败', true);
           loginBtn.disabled = false;
         }
       }
@@ -650,7 +646,6 @@ async function renderDeviceLogin() {
       row('班级', (user.classes || []).join('、'))
     ),
     ...(passwordField ? [passwordField] : []),
-    errorText,
     h('div', { class: 'actions', style: { marginTop: '16px' } }, loginBtn)
   );
 }
@@ -1381,6 +1376,7 @@ function sidebarFooter() {
         state.auth = false;
         state.me = null;
         renderLogin();
+        toast('退出登录成功');
       }
     },
     iconEl({ text: 'logout' })
@@ -6679,6 +6675,7 @@ async function afterLogin() {
   normalizeView();
   chooseClass();
   await render();
+  toast('登录成功');
   void refreshUpdateStatus();
   startUpdatePolling();
   await refreshAnnouncements({ popup: true });
@@ -6712,6 +6709,15 @@ async function boot() {
     normalizeView();
     chooseClass();
     await render();
+    try {
+      const flash = sessionStorage.getItem('std_flash_toast');
+      if (flash) {
+        sessionStorage.removeItem('std_flash_toast');
+        toast(flash);
+      }
+    } catch {
+      /* ignore storage errors */
+    }
     void refreshUpdateStatus();
     startUpdatePolling();
     await refreshAnnouncements({ popup: true });

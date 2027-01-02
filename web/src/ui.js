@@ -17,7 +17,7 @@ export function h(tag, props = {}, ...children) {
   return el;
 }
 
-let toastTimer = null;
+const MAX_TOASTS = 3;
 
 const TOAST_ICON_PATHS = {
   success:
@@ -52,47 +52,55 @@ function toastCloseIcon() {
 }
 
 function hideToast(el) {
-  if (!el) return;
-  clearTimeout(toastTimer);
+  if (!el || el.dataset.leaving === '1') return;
+  el.dataset.leaving = '1';
+  clearTimeout(el._hideTimer);
   el.classList.remove('show');
+  setTimeout(() => el.remove(), 220);
 }
 
-export function toast(message, isError = false) {
+function toastStack() {
   let region = document.querySelector('.toast-region');
   if (!region) {
     region = h('div', { class: 'toast-region' });
     document.body.append(region);
   }
-  let el = region.querySelector('.toast');
-  let isNew = false;
-  if (!el) {
-    const close = h(
-      'button',
-      {
-        type: 'button',
-        class: 'toast-close',
-        'aria-label': '关闭',
-        '@click': () => hideToast(el)
-      },
-      toastCloseIcon()
-    );
-    el = h(
-      'div',
-      { class: 'toast', role: 'alert' },
-      h('span', { class: 'toast-icon' }),
-      h('span', { class: 'toast-message' }),
-      close
-    );
-    region.append(el);
-    isNew = true;
+  let stack = region.querySelector('.toast-stack');
+  if (!stack) {
+    stack = h('div', { class: 'toast-stack' });
+    region.append(stack);
   }
-  el.querySelector('.toast-message').textContent = message;
-  el.querySelector('.toast-icon').replaceChildren(toastIcon(isError));
-  el.classList.toggle('error', isError);
-  if (isNew) void el.offsetWidth;
+  return stack;
+}
+
+export function toast(message, isError = false) {
+  const stack = toastStack();
+  const active = [...stack.querySelectorAll('.toast:not([data-leaving="1"])')];
+  while (active.length >= MAX_TOASTS) {
+    hideToast(active.shift());
+  }
+
+  const close = h(
+    'button',
+    {
+      type: 'button',
+      class: 'toast-close',
+      'aria-label': '关闭',
+      '@click': () => hideToast(el)
+    },
+    toastCloseIcon()
+  );
+  const el = h(
+    'div',
+    { class: `toast ${isError ? 'error' : 'success'}`, role: 'alert' },
+    h('span', { class: 'toast-icon' }, toastIcon(isError)),
+    h('span', { class: 'toast-message', text: message }),
+    close
+  );
+  stack.append(el);
+  void el.offsetWidth;
   el.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+  el._hideTimer = setTimeout(() => hideToast(el), 3200);
 }
 
 export function escapeHtml(value) {
