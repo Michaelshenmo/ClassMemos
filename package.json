@@ -11,6 +11,7 @@
     "build": "vite build",
     "test": "node scripts/smoke-test.mjs",
     "disable-login-captcha": "node --env-file-if-exists=.env server/scripts/disable-login-captcha.js",
+    "reset-admin-password": "node --env-file-if-exists=.env server/scripts/reset-admin-password.js",
     "start": "node --env-file-if-exists=.env server/index.js",
     "preview": "npm run build && npm start"
   },
