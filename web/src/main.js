@@ -236,37 +236,17 @@ let lastRequestFailure = null;
 let currentRenderToken = 0;
 let renderingView = false;
 
-function isRequestFailure(err) {
-  return !err || err.status === undefined || err.status >= 400;
-}
-
 function requestFailureMessage(err) {
-  if (err && typeof err.status === 'number' && err.status >= 400) {
-    return `请求失败（${err.status}）`;
+  const status = err && typeof err.status === 'number' ? err.status : undefined;
+  const raw = String((err && err.message) || '').trim();
+  if (status && status >= 400) {
+    if (raw && !/^请求失败\s*[\(（]\d+[\)）]$/.test(raw)) return raw;
+    return `请求失败（${status}）`;
   }
-  return (err && err.message) || '请求失败，请检查网络后重试';
-}
-
-function requestErrorState(err) {
-  const message = requestFailureMessage(err);
-  return h(
-    'div',
-    { class: 'request-error' },
-    iconEl({ class: 'request-error-icon', text: 'wifi_off' }),
-    h('p', { class: 'request-error-message', text: message }),
-    h(
-      'md-filled-button',
-      { '@click': () => window.location.reload() },
-      iconEl({ slot: 'icon', text: 'refresh' }),
-      '刷新页面'
-    )
-  );
-}
-
-function showRequestError(err) {
-  const content = document.querySelector('.app-main .view-content');
-  if (content) content.replaceChildren(requestErrorState(err));
-  toast(requestFailureMessage(err), true);
+  if (!raw || /failed to fetch|network\s*error|networkerror|load failed|fetch/i.test(raw)) {
+    return '网络连接失败，请检查网络后重试';
+  }
+  return raw;
 }
 
 function handleError(err) {
@@ -275,17 +255,10 @@ function handleError(err) {
     renderLogin();
     return;
   }
-  if (isRequestFailure(err)) {
-    // During a view load, defer rendering; the outer render replaces the content
-    // afterwards, so rendering it here would be immediately overwritten.
-    if (renderingView) {
-      lastRequestFailure = { token: currentRenderToken, err };
-      return;
-    }
-    showRequestError(err);
-    return;
+  toast(requestFailureMessage(err), true);
+  if (renderingView) {
+    lastRequestFailure = { token: currentRenderToken, err };
   }
-  toast(err.message || '操作失败', true);
 }
 
 function loadingBlock(label = '加载中…') {
@@ -499,7 +472,7 @@ function renderLogin() {
           await api.login({ username: username.value, password: password.value });
           await afterLogin();
         } catch (err) {
-          toast(err.message || '登录失败', true);
+          toast(requestFailureMessage(err) || '登录失败', true);
           submit.disabled = false;
         }
       }
@@ -583,7 +556,7 @@ async function renderDeviceLogin() {
   try {
     data = await api.devicePreview(params);
   } catch (err) {
-    toast(err?.message || '设备登录失败', true);
+    toast(requestFailureMessage(err) || '设备登录失败', true);
     renderDeviceFailure(panel, brand, err, params);
     return;
   }
@@ -622,7 +595,7 @@ async function renderDeviceLogin() {
           }
           window.location.replace(cleanDeviceUrl() || '/');
         } catch (err) {
-          toast(err.message || '设备登录失败', true);
+          toast(requestFailureMessage(err) || '设备登录失败', true);
           loginBtn.disabled = false;
         }
       }
@@ -660,7 +633,7 @@ function renderDeviceFailure(panel, brand, err, params) {
       brand,
       h('p', {
         class: 'error-text device-auth-error',
-        text: err.message || '设备认证已关闭，请联系管理员'
+        text: requestFailureMessage(err) || '设备认证已关闭，请联系管理员'
       })
     );
     return;
@@ -769,7 +742,7 @@ function renderDeviceFailure(panel, brand, err, params) {
     infoCard,
     h('p', {
       class: 'error-text device-failure-reason',
-      text: `错误原因：${err?.message || '设备登录失败'}`
+      text: `错误原因：${requestFailureMessage(err) || '设备登录失败'}`
     }),
     err?.data?.requestId
       ? h('p', { class: 'muted mono', text: `请求 ID：${err.data.requestId}` })
@@ -6564,26 +6537,18 @@ async function render() {
   updateDialogArea();
 
   content.append(loadingBlock());
-  let failure = null;
   renderingView = true;
   try {
     await renderViewInto(content);
   } catch (err) {
-    if (isRequestFailure(err)) failure = err;
-    else handleError(err);
+    handleError(err);
+    if (err && err.status === 401) return;
   } finally {
     renderingView = false;
   }
   content.querySelectorAll('.loading-block').forEach((node) => node.remove());
-  const absorbed = lastRequestFailure && lastRequestFailure.token === token ? lastRequestFailure.err : null;
-  if (absorbed) lastRequestFailure = null;
-  const pending = failure || absorbed;
-  if (pending) {
-    content.replaceChildren(requestErrorState(pending));
-    toast(requestFailureMessage(pending), true);
-  } else {
-    content.append(footerEl());
-  }
+  if (lastRequestFailure && lastRequestFailure.token === token) lastRequestFailure = null;
+  content.append(footerEl());
   refreshSidebarNav();
   updateTopBarTitle();
 }
@@ -6601,28 +6566,29 @@ async function refreshContent({ loading = false } = {}) {
     await render();
     return;
   }
+  const previousNodes = loading ? [...content.childNodes] : null;
   if (loading) content.replaceChildren(loadingBlock());
   const box = h('div', { class: 'view-body' });
-  let failure = null;
   renderingView = true;
   try {
     await renderViewInto(box);
   } catch (err) {
-    if (isRequestFailure(err)) failure = err;
-    else handleError(err);
+    handleError(err);
+    if (err && err.status === 401) return;
   } finally {
     renderingView = false;
   }
   if (token !== viewToken) return;
-  const absorbed = lastRequestFailure && lastRequestFailure.token === token ? lastRequestFailure.err : null;
-  if (absorbed) lastRequestFailure = null;
-  const pending = failure || absorbed;
-  if (pending) {
-    box.replaceChildren(requestErrorState(pending));
-    toast(requestFailureMessage(pending), true);
+  const failed = Boolean(lastRequestFailure && lastRequestFailure.token === token);
+  if (failed) {
+    lastRequestFailure = null;
+    if (previousNodes) content.replaceChildren(...previousNodes);
+    refreshSidebarNav();
+    updateTopBarTitle();
+    return;
   }
   content.replaceChildren(box);
-  if (!pending) content.append(footerEl());
+  content.append(footerEl());
   refreshSidebarNav();
   updateTopBarTitle();
 }
@@ -6725,12 +6691,7 @@ async function boot() {
     startUpdatePolling();
     await refreshAnnouncements({ popup: true });
   } catch (err) {
-    if (isRequestFailure(err)) {
-      app.replaceChildren(h('div', { class: 'centered-page' }, h('div', { class: 'panel' }, requestErrorState(err))));
-      toast(requestFailureMessage(err), true);
-    } else {
-      toast(err.message || '加载失败', true);
-    }
+    toast(requestFailureMessage(err), true);
   }
 }
 

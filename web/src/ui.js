@@ -94,6 +94,17 @@ function toastStack() {
 export function toast(message, isError = false) {
   const stack = toastStack();
   const active = [...stack.querySelectorAll('.toast:not([data-leaving="1"])')];
+  const typeClass = isError ? 'error' : 'success';
+  const duplicate = active.find(
+    (node) =>
+      node.classList.contains(typeClass) &&
+      node.querySelector('.toast-message')?.textContent === message
+  );
+  if (duplicate) {
+    clearTimeout(duplicate._hideTimer);
+    duplicate._hideTimer = setTimeout(() => hideToast(duplicate), 3200);
+    return;
+  }
   while (active.length >= MAX_TOASTS) {
     hideToast(active.shift());
   }
@@ -110,7 +121,7 @@ export function toast(message, isError = false) {
   );
   const el = h(
     'div',
-    { class: `toast ${isError ? 'error' : 'success'}`, role: 'alert' },
+    { class: `toast ${typeClass}`, role: 'alert' },
     h('span', { class: 'toast-icon' }, toastIcon(isError)),
     h('span', { class: 'toast-message', text: message }),
     close
