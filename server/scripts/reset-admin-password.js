@@ -1,13 +1,9 @@
+import crypto from 'node:crypto';
 import { loadDb, saveDb } from '../store.js';
 import { hashPassword } from '../auth.js';
 
-const password = process.argv.slice(2).join(' ');
-if (!password) {
-  console.error('用法：npm run reset-admin-password -- <新密码>');
-  process.exit(1);
-}
-if (password.length < 6) {
-  console.error('密码至少需要 6 个字符');
+if (process.argv.length > 2) {
+  console.error('用法：npm run reset-admin-password（无需携带密码，将自动生成随机密码）');
   process.exit(1);
 }
 
@@ -18,6 +14,7 @@ if (!admin) {
   process.exit(1);
 }
 
+const password = crypto.randomBytes(12).toString('base64url');
 admin.passwordHash = hashPassword(password);
 saveDb(db);
 console.log(`主管理员用户名：${admin.username}`);
