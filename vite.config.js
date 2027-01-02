@@ -31,6 +31,9 @@ const buildInfo = {
   builtAt: new Date().toISOString()
 };
 
+const devApiPort = process.env.CLASSMEMOS_DEV_PORT || process.env.PORT || '3300';
+const devApiTarget = `http://localhost:${devApiPort}`;
+
 export default defineConfig({
   root: 'web',
   publicDir: 'public',
@@ -73,8 +76,8 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': 'http://localhost:3000',
-      '/oauth': 'http://localhost:3000'
+      '/api': devApiTarget,
+      '/oauth': devApiTarget
     }
   }
 });
