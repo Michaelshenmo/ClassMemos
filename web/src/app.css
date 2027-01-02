@@ -787,18 +787,23 @@ md-icon-button {
   padding: 6px 10px;
 }
 
-/* Switch field */
+/* Cloudreve/book-web-2 style setting toggle frame */
 .switch-field {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 4px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 12px;
+  background: var(--md-sys-color-surface-container);
   cursor: pointer;
 }
 
 .switch-field .switch-label {
   font-size: 0.95rem;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface);
 }
 
 .device-cell {
@@ -1127,7 +1132,8 @@ md-icon-button {
 .duty-config-form {
   display: grid;
   gap: 16px;
-  max-width: 520px;
+  max-width: none;
+  width: 100%;
 }
 
 .duty-config-row {
@@ -1135,6 +1141,10 @@ md-icon-button {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 12px;
+  background: var(--md-sys-color-surface-container);
 }
 
 .duty-config-label {
@@ -1252,7 +1262,7 @@ md-icon-button {
 
 .perm-list {
   display: grid;
-  gap: 2px;
+  gap: 8px;
 }
 
 .perm-row {
@@ -1260,8 +1270,10 @@ md-icon-button {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 8px 4px;
-  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  padding: 12px 14px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 12px;
+  background: var(--md-sys-color-surface-container);
 }
 
 .perm-label {
@@ -2347,12 +2359,10 @@ md-icon-button .mi-svg {
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--md-sys-color-outline-variant);
-}
-
-.login-setting-row:last-child {
-  border-bottom: none;
+  padding: 14px 16px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 12px;
+  background: var(--md-sys-color-surface-container);
 }
 
 .login-setting-label {
@@ -2890,7 +2900,6 @@ md-icon-button .mi-svg {
 
 .login-setting-row.group-attribute-row {
   align-items: center;
-  border-bottom: 1px solid var(--md-sys-color-outline-variant);
 }
 
 .group-attribute-field {
