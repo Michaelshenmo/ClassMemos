@@ -6373,8 +6373,7 @@ function renderSettings(main) {
 
   const timezone = h('md-outlined-select', {
     class: 'field',
-    label: '时区',
-    supportingText: '备忘录在此时区的 0:00 自动归档并清空'
+    label: '时区'
   });
   TZ_OFFSETS.forEach((off) =>
     timezone.append(h('md-select-option', { value: String(off) }, h('div', { slot: 'headline', text: formatUtcOffset(off) })))
@@ -6383,8 +6382,7 @@ function renderSettings(main) {
 
   const blurType = h('md-outlined-select', {
     class: 'field',
-    label: '模糊类型',
-    supportingText: '该选项用于设置元素背景模糊类型'
+    label: '模糊类型'
   });
   [
     { value: 'solid', label: '纯色' },
