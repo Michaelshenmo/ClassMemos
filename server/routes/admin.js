@@ -380,8 +380,7 @@ router.put('/admin/captcha-settings', requireAuth, (req, res) => {
   if (body.clearSecretKey === true) {
     secretKey = '';
   } else if (body.secretKey !== undefined) {
-    const nextSecret = String(body.secretKey).trim();
-    if (nextSecret) secretKey = nextSecret;
+    secretKey = String(body.secretKey).trim();
   }
   const scriptUrl = validateOptionalUrl(body.scriptUrl ?? db.settings.recaptchaScriptUrl, 'reCAPTCHA 脚本地址');
   if (scriptUrl.error) {
