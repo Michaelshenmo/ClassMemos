@@ -6052,7 +6052,7 @@ function renderAiSettings(main) {
           enabledSwitch
         )
       ),
-      h('div', { style: { marginTop: '4px' } }, baseUrl),
+      h('div', { style: { marginTop: '16px' } }, baseUrl),
       apiKey,
       model,
       maxTokens,
