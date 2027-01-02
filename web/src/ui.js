@@ -19,15 +19,61 @@ export function h(tag, props = {}, ...children) {
 
 let toastTimer = null;
 
+const TOAST_ICON_PATHS = {
+  success:
+    'M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z',
+  error:
+    'M12 2C17.53 2 22 6.47 22 12s-4.47 10-10 10S2 17.53 2 12 6.47 2 12 2zm3.59 5L12 10.59 8.41 7 7 8.41 10.59 12 7 15.59 8.41 17 12 13.41 15.59 17 17 15.59 13.41 12 17 8.41 15.59 7z'
+};
+
+function toastIcon(isError) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', TOAST_ICON_PATHS[isError ? 'error' : 'success']);
+  svg.append(path);
+  return svg;
+}
+
+function hideToast(el) {
+  if (!el) return;
+  clearTimeout(toastTimer);
+  el.classList.remove('show');
+}
+
 export function toast(message, isError = false) {
-  let el = document.querySelector('.toast');
+  let region = document.querySelector('.toast-region');
+  if (!region) {
+    region = h('div', { class: 'toast-region' });
+    document.body.append(region);
+  }
+  let el = region.querySelector('.toast');
   let isNew = false;
   if (!el) {
-    el = h('div', { class: 'toast' });
-    document.body.append(el);
+    const close = h(
+      'button',
+      {
+        type: 'button',
+        class: 'toast-close',
+        'aria-label': '关闭',
+        '@click': () => hideToast(el)
+      },
+      '关闭'
+    );
+    el = h(
+      'div',
+      { class: 'toast', role: 'alert' },
+      h('span', { class: 'toast-icon' }),
+      h('span', { class: 'toast-message' }),
+      close
+    );
+    region.append(el);
     isNew = true;
   }
-  el.textContent = message;
+  el.querySelector('.toast-message').textContent = message;
+  el.querySelector('.toast-icon').replaceChildren(toastIcon(isError));
   el.classList.toggle('error', isError);
   if (isNew) void el.offsetWidth;
   el.classList.add('show');

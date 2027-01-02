@@ -1554,16 +1554,28 @@ md-icon-button {
 }
 
 /* Cloudreve-style notistack snackbar anchored to the content area bottom-left. */
-.toast {
+.toast-region {
   position: fixed;
-  left: calc(var(--app-dialog-left, 0px) + 20px);
-  bottom: calc(var(--app-dialog-bottom, 0px) + 20px);
+  top: var(--app-dialog-top, 0px);
+  right: var(--app-dialog-right, 0px);
+  bottom: var(--app-dialog-bottom, 0px);
+  left: var(--app-dialog-left, 0px);
   z-index: 400;
+  overflow: hidden;
+  pointer-events: none;
+  transition: left 0.24s cubic-bezier(0.2, 0, 0, 1), top 0.24s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.toast {
+  position: absolute;
+  left: 20px;
+  bottom: 20px;
   display: flex;
   align-items: center;
   min-width: 288px;
-  max-width: min(600px, calc(100vw - var(--app-dialog-left, 0px) - 40px));
-  padding: 14px 16px;
+  max-width: min(600px, calc(100% - 40px));
+  min-height: 48px;
+  padding: 6px 16px;
   border-radius: 12px;
   background: #313131;
   color: #fff;
@@ -1572,14 +1584,14 @@ md-icon-button {
   font-size: 0.875rem;
   line-height: 1.43;
   letter-spacing: 0.01071em;
-  pointer-events: none;
-  transform: translateX(calc(-100% - var(--app-dialog-left, 0px) - 20px));
-  transition: transform 195ms cubic-bezier(0.4, 0, 0.6, 1), left 300ms ease;
+  pointer-events: auto;
+  transform: translateX(calc(-100% - 20px));
+  transition: transform 195ms cubic-bezier(0.4, 0, 0.6, 1);
 }
 
 .toast.show {
   transform: translateX(0);
-  transition: transform 225ms cubic-bezier(0, 0, 0.2, 1), left 300ms ease;
+  transition: transform 225ms cubic-bezier(0, 0, 0.2, 1);
 }
 
 .toast.error {
@@ -1587,12 +1599,55 @@ md-icon-button {
   color: var(--md-sys-color-on-error);
 }
 
+.toast-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-inline-end: 8px;
+}
+
+.toast-icon svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+  fill: currentColor;
+}
+
+.toast-message {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.toast-close {
+  flex-shrink: 0;
+  margin-left: 16px;
+  margin-right: -8px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.75;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.toast-close:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
 @media (max-width: 600px) {
   .toast {
-    left: calc(var(--app-dialog-left, 0px) + 16px);
+    left: 16px;
     min-width: 0;
-    max-width: calc(100vw - var(--app-dialog-left, 0px) - 32px);
-    transform: translateX(calc(-100% - var(--app-dialog-left, 0px) - 16px));
+    max-width: calc(100% - 32px);
+    transform: translateX(calc(-100% - 16px));
   }
 }
 
