@@ -333,8 +333,8 @@ function captchaAdminSettings(db) {
     siteKey: String(settings.recaptchaSiteKey || '').trim(),
     secretKey: String(settings.recaptchaSecretKey || '').trim(),
     secretKeyConfigured: Boolean(String(settings.recaptchaSecretKey || '').trim()),
-    scriptUrl: String(settings.recaptchaScriptUrl || '').trim(),
-    verifyUrl: String(settings.recaptchaVerifyUrl || '').trim(),
+    scriptUrl: String(settings.recaptchaScriptUrl || '').trim() || DEFAULT_RECAPTCHA_SCRIPT_URL,
+    verifyUrl: String(settings.recaptchaVerifyUrl || '').trim() || DEFAULT_RECAPTCHA_VERIFY_URL,
     proxyUrl: String(settings.recaptchaProxyUrl || '').trim(),
     defaults: {
       scriptUrl: DEFAULT_RECAPTCHA_SCRIPT_URL,
