@@ -1622,20 +1622,34 @@ md-icon-button {
 }
 
 .toast-close {
+  position: relative;
   flex-shrink: 0;
-  margin-left: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin-left: 12px;
   margin-right: -8px;
-  padding: 4px 8px;
+  padding: 0;
   border: none;
   border-radius: 12px;
   background: transparent;
   color: inherit;
-  font: inherit;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  line-height: 1.75;
   cursor: pointer;
   transition: background-color 0.15s ease;
+}
+
+.toast-close > :not(.ripple-container) {
+  position: relative;
+  z-index: 1;
+}
+
+.toast-close svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+  fill: currentColor;
 }
 
 .toast-close:hover {

@@ -6733,7 +6733,7 @@ async function boot() {
  * press, including WebViews that synthesize a mouse event after a touch.
  */
 const RIPPLE_TARGETS =
-  '.side-item, .side-sub-item, .user-chip, .history-head, .completion-student-row, .announcement';
+  '.side-item, .side-sub-item, .user-chip, .history-head, .completion-student-row, .announcement, .toast-close';
 const MATERIAL_RIPPLE_TARGETS =
   'md-filled-button, md-filled-tonal-button, md-outlined-button, md-text-button, md-icon-button';
 const activeRipples = new Map();
