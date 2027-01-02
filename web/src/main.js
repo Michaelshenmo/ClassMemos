@@ -5387,28 +5387,22 @@ async function renderCaptchaSettings(main) {
     class: 'field',
     label: 'reCAPTCHA Secret Key',
     type: 'password',
-    value: '',
-    supportingText: data.secretKeyConfigured
-      ? '已配置，留空则保持当前 Secret Key 不变'
-      : '尚未配置 Secret Key'
+    value: data.secretKey || ''
   });
   const scriptUrl = h('md-outlined-text-field', {
     class: 'field',
     label: 'reCAPTCHA 脚本地址（留空使用默认）',
-    value: data.scriptUrl || '',
-    supportingText: `默认：${defaults.scriptUrl || 'https://www.recaptcha.net/recaptcha/api.js?render=explicit'}`
+    value: data.scriptUrl || ''
   });
   const verifyUrl = h('md-outlined-text-field', {
     class: 'field',
     label: 'reCAPTCHA 验证地址（留空使用默认）',
-    value: data.verifyUrl || '',
-    supportingText: `默认：${defaults.verifyUrl || 'https://www.recaptcha.net/recaptcha/api/siteverify'}`
+    value: data.verifyUrl || ''
   });
   const proxyUrl = h('md-outlined-text-field', {
     class: 'field',
     label: '验证代理地址（可选）',
-    value: data.proxyUrl || '',
-    supportingText: '例如 http://127.0.0.1:7890；留空则自动使用环境变量或系统代理'
+    value: data.proxyUrl || ''
   });
 
   const openTestDialog = () => {

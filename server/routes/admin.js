@@ -331,6 +331,7 @@ function captchaAdminSettings(db) {
   return {
     enabled: settings.captchaLoginEnabled === true,
     siteKey: String(settings.recaptchaSiteKey || '').trim(),
+    secretKey: String(settings.recaptchaSecretKey || '').trim(),
     secretKeyConfigured: Boolean(String(settings.recaptchaSecretKey || '').trim()),
     scriptUrl: String(settings.recaptchaScriptUrl || '').trim(),
     verifyUrl: String(settings.recaptchaVerifyUrl || '').trim(),
