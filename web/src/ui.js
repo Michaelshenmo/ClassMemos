@@ -21,12 +21,15 @@ let toastTimer = null;
 
 export function toast(message, isError = false) {
   let el = document.querySelector('.toast');
+  let isNew = false;
   if (!el) {
     el = h('div', { class: 'toast' });
     document.body.append(el);
+    isNew = true;
   }
   el.textContent = message;
   el.classList.toggle('error', isError);
+  if (isNew) void el.offsetWidth;
   el.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
