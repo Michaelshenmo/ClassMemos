@@ -49,9 +49,10 @@ function toastCloseIcon() {
   return svg;
 }
 
-function hideToast(el) {
-  if (!el || el.dataset.leaving === '1') return;
+function startHideToast(el) {
+  if (!el || !el.isConnected || el.dataset.leaving === '1') return;
   el.dataset.leaving = '1';
+  delete el.dataset.hideQueued;
   clearTimeout(el._hideTimer);
   el.classList.remove('show');
   setTimeout(() => {
@@ -67,12 +68,37 @@ function hideToast(el) {
       if (!node.isConnected || typeof node.animate !== 'function') continue;
       const delta = before.get(node) - node.getBoundingClientRect().top;
       if (!delta) continue;
-      node.animate(
+      const animation = node.animate(
         [{ transform: `translate(0, ${delta}px)` }, { transform: 'translate(0, 0)' }],
         { duration: 195, easing: 'cubic-bezier(0.4, 0, 0.6, 1)' }
       );
+      node._flipAnimation = animation;
+      const cleanup = () => {
+        if (node._flipAnimation === animation) node._flipAnimation = null;
+      };
+      animation.finished.then(cleanup, cleanup);
     }
   }, 195);
+}
+
+function hideToast(el) {
+  if (!el || !el.isConnected || el.dataset.leaving === '1' || el.dataset.hideQueued === '1') {
+    return;
+  }
+  clearTimeout(el._hideTimer);
+  const animation = el._flipAnimation;
+  if (animation && animation.playState === 'running') {
+    // Wait for an in-progress downward shift to finish before sliding this
+    // toast out, otherwise the two transform animations can fight and flash.
+    el.dataset.hideQueued = '1';
+    const run = () => {
+      if (el.dataset.hideQueued !== '1') return;
+      startHideToast(el);
+    };
+    animation.finished.then(run, run);
+    return;
+  }
+  startHideToast(el);
 }
 
 function toastStack() {
