@@ -2384,12 +2384,24 @@ md-icon-button .mi-svg {
 .recaptcha-widget {
   position: relative;
   width: 296px;
-  height: 76px;
+  height: 75px;
   max-width: 100%;
   overflow: hidden;
-  border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: 12px;
-  background: var(--md-sys-color-surface-container);
+  border: 1px solid #d3d3d3;
+  border-radius: 3px;
+  background: #f9f9f9;
+}
+
+:root[data-theme='dark'] .recaptcha-widget {
+  border-color: #525252;
+  background: #222;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .recaptcha-widget {
+    border-color: #525252;
+    background: #222;
+  }
 }
 
 .recaptcha-widget > div {
