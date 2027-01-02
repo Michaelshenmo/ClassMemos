@@ -106,6 +106,7 @@ function updateDialogArea() {
       left = Math.max(0, Math.min(vw, width));
     }
   }
+  root.classList.toggle('app-no-shell', !(sidebar && main));
   root.style.setProperty('--app-dialog-left', `${left}px`);
   root.style.setProperty('--app-dialog-right', `${right}px`);
   root.style.setProperty('--app-dialog-top', `${top}px`);
@@ -526,6 +527,7 @@ function renderLogin() {
   );
 
   app.replaceChildren(h('div', { class: 'centered-page' }, panel));
+  updateDialogArea();
 }
 
 function deviceQueryParams() {
@@ -575,6 +577,7 @@ async function renderDeviceLogin() {
     )
   );
   app.replaceChildren(h('div', { class: 'centered-page' }, panel));
+  updateDialogArea();
 
   let data;
   try {

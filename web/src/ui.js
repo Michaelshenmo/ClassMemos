@@ -56,7 +56,25 @@ function hideToast(el) {
   el.dataset.leaving = '1';
   clearTimeout(el._hideTimer);
   el.classList.remove('show');
-  setTimeout(() => el.remove(), 220);
+  setTimeout(() => {
+    if (!el.isConnected) return;
+    const stack = el.parentElement;
+    const siblings = stack
+      ? [...stack.querySelectorAll('.toast:not([data-leaving="1"])')]
+      : [];
+    const before = new Map(siblings.map((node) => [node, node.getBoundingClientRect().top]));
+    el.remove();
+    if (!stack) return;
+    for (const node of siblings) {
+      if (!node.isConnected || typeof node.animate !== 'function') continue;
+      const delta = before.get(node) - node.getBoundingClientRect().top;
+      if (!delta) continue;
+      node.animate(
+        [{ transform: `translate(0, ${delta}px)` }, { transform: 'translate(0, 0)' }],
+        { duration: 195, easing: 'cubic-bezier(0.4, 0, 0.6, 1)' }
+      );
+    }
+  }, 195);
 }
 
 function toastStack() {

@@ -1566,6 +1566,10 @@ md-icon-button {
   transition: left 0.24s cubic-bezier(0.2, 0, 0, 1), top 0.24s cubic-bezier(0.2, 0, 0, 1);
 }
 
+.app-no-shell .toast-region {
+  transition: none;
+}
+
 .toast-stack {
   position: absolute;
   left: 20px;
