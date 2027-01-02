@@ -17,8 +17,6 @@ export function h(tag, props = {}, ...children) {
   return el;
 }
 
-const MAX_TOASTS = 3;
-
 const TOAST_ICON_PATHS = {
   success:
     'M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z',
@@ -93,22 +91,7 @@ function toastStack() {
 
 export function toast(message, isError = false) {
   const stack = toastStack();
-  const active = [...stack.querySelectorAll('.toast:not([data-leaving="1"])')];
   const typeClass = isError ? 'error' : 'success';
-  const duplicate = active.find(
-    (node) =>
-      node.classList.contains(typeClass) &&
-      node.querySelector('.toast-message')?.textContent === message
-  );
-  if (duplicate) {
-    clearTimeout(duplicate._hideTimer);
-    duplicate._hideTimer = setTimeout(() => hideToast(duplicate), 3200);
-    return;
-  }
-  while (active.length >= MAX_TOASTS) {
-    hideToast(active.shift());
-  }
-
   const close = h(
     'button',
     {
