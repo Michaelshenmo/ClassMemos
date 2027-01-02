@@ -37,10 +37,11 @@ export function isAiConfigured(settings = {}) {
 
 /** Full admin-facing settings without exposing the API key. */
 export function publicAdminSettings(settings = {}) {
-  const { aiApiKey, ...rest } = settings;
+  const { aiApiKey, recaptchaSecretKey, ...rest } = settings;
   return {
     ...rest,
-    aiApiKeyConfigured: Boolean(aiApiKey)
+    aiApiKeyConfigured: Boolean(aiApiKey),
+    recaptchaSecretKeyConfigured: Boolean(recaptchaSecretKey)
   };
 }
 

@@ -26,6 +26,7 @@ import {
   groupAttributes
 } from '../permissions.js';
 import { getAiStatus } from '../ai.js';
+import { isCaptchaLoginEnabled, verifyRecaptchaToken } from '../recaptcha.js';
 
 const router = express.Router();
 
@@ -186,7 +187,7 @@ function resolveDeviceUser(db, { username, deviceSn, deviceMac, password = '', b
   return { user, autoBound: false, requiresPassword: needsPassword(user) };
 }
 
-router.post('/auth/login', (req, res) => {
+router.post('/auth/login', async (req, res) => {
   const db = loadDb();
   if (!db.setupComplete) {
     res.status(409).json({ error: '系统尚未初始化' });
@@ -217,6 +218,16 @@ router.post('/auth/login', (req, res) => {
     }
     loginAs(result.user);
     return;
+  }
+
+  if (isCaptchaLoginEnabled(db.settings)) {
+    const verification = await verifyRecaptchaToken(body.captchaToken, db.settings, {
+      remoteip: req.ip
+    });
+    if (!verification.success) {
+      res.status(400).json({ error: verification.error || '人机验证失败' });
+      return;
+    }
   }
 
   const user = db.users.find((u) => u.username === username);

@@ -2360,6 +2360,55 @@ md-icon-button .mi-svg {
   margin-bottom: 2px;
 }
 
+/* reCAPTCHA widget */
+.recaptcha-field {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 78px;
+  margin: 4px 0 12px;
+}
+
+.recaptcha-widget {
+  position: relative;
+  width: 296px;
+  height: 76px;
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 12px;
+  background: var(--md-sys-color-surface-container);
+}
+
+.recaptcha-widget > div {
+  position: absolute;
+  top: -1px;
+  left: -2px;
+}
+
+.recaptcha-widget iframe {
+  display: block;
+  border: 0;
+  background: transparent;
+}
+
+.recaptcha-error {
+  color: var(--md-sys-color-error);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.captcha-dialog {
+  min-width: min(420px, 84vw);
+}
+
+.captcha-dialog .recaptcha-field {
+  margin: 10px 0;
+}
+
 /* One-click device login page */
 .device-login-loading {
   display: flex;

@@ -99,6 +99,11 @@ export const api = {
   saveSettings: (payload) => request('/api/admin/settings', { method: 'PUT', body: payload }),
   saveLoginSettings: (payload) =>
     request('/api/admin/login-settings', { method: 'PUT', body: payload }),
+  captchaSettings: () => request('/api/admin/captcha-settings'),
+  saveCaptchaSettings: (payload) =>
+    request('/api/admin/captcha-settings', { method: 'PUT', body: payload }),
+  verifyCaptcha: (payload) =>
+    request('/api/admin/captcha-verify', { method: 'POST', body: payload }),
   adminOAuth: () => request('/api/admin/oauth'),
   saveOAuthSettings: (payload) =>
     request('/api/admin/oauth-settings', { method: 'PUT', body: payload }),

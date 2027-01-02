@@ -8,6 +8,7 @@ import {
   DEFAULT_GROUP_ATTRIBUTES,
   DEFAULT_ADMIN_GROUP_ATTRIBUTES
 } from './permissions.js';
+import { DEFAULT_RECAPTCHA_SCRIPT_URL } from './recaptcha.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -101,6 +102,12 @@ function defaultDb() {
       allowPasswordLogin: true,
       allowDeviceLogin: true,
       autoBindDeviceInfo: false,
+      captchaLoginEnabled: false,
+      recaptchaSiteKey: '',
+      recaptchaSecretKey: '',
+      recaptchaScriptUrl: '',
+      recaptchaVerifyUrl: '',
+      recaptchaProxyUrl: '',
       oauthEnabled: false
     },
     classes: [],
@@ -425,6 +432,12 @@ export function publicSettings(settings) {
     allowPasswordLogin: settings.allowPasswordLogin !== false,
     allowDeviceLogin: settings.allowDeviceLogin !== false,
     autoBindDeviceInfo: settings.autoBindDeviceInfo === true,
+    captcha: {
+      loginEnabled: settings.captchaLoginEnabled === true,
+      siteKey: String(settings.recaptchaSiteKey || '').trim(),
+      scriptUrl:
+        String(settings.recaptchaScriptUrl || '').trim() || DEFAULT_RECAPTCHA_SCRIPT_URL
+    },
     oauthEnabled: settings.oauthEnabled === true
   };
 }

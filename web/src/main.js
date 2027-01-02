@@ -3,6 +3,7 @@ import './material.js';
 import { api } from './api.js';
 import { renderMarkdown } from './markdown.js';
 import { iconEl } from './icons.js';
+import { createRecaptchaField } from './recaptcha.js';
 import {
   h,
   toast,
@@ -447,7 +448,28 @@ function formDialog({ title, fields, submitText = '保存', onSubmit }) {
 
 /* ------------------------------- Login ------------------------------- */
 
+let activeLoginCaptcha = null;
+
 function renderLogin() {
+  if (activeLoginCaptcha) {
+    activeLoginCaptcha.destroy();
+    activeLoginCaptcha = null;
+  }
+  const captchaConfig = state.settings.captcha || {};
+  const captchaEnabled = captchaConfig.loginEnabled === true;
+  let captchaToken = '';
+  let captchaField = null;
+  if (captchaEnabled) {
+    captchaField = createRecaptchaField({
+      siteKey: captchaConfig.siteKey || '',
+      scriptUrl: captchaConfig.scriptUrl || '',
+      onChange: (token) => {
+        captchaToken = token;
+      }
+    });
+    activeLoginCaptcha = captchaField;
+  }
+
   const username = h('md-outlined-text-field', { class: 'field', label: '学号', required: true });
   const password = h('md-outlined-text-field', {
     class: 'field',
@@ -467,18 +489,35 @@ function renderLogin() {
     {
       '@submit': async (e) => {
         e.preventDefault();
+        if (captchaEnabled && !captchaToken) {
+          toast('请完成人机验证', true);
+          return;
+        }
         submit.disabled = true;
         try {
-          await api.login({ username: username.value, password: password.value });
+          await api.login({
+            username: username.value,
+            password: password.value,
+            ...(captchaEnabled ? { captchaToken } : {})
+          });
+          if (captchaField) {
+            captchaField.destroy();
+            activeLoginCaptcha = null;
+          }
           await afterLogin();
         } catch (err) {
           toast(requestFailureMessage(err) || '登录失败', true);
+          if (captchaField) {
+            captchaToken = '';
+            captchaField.reset();
+          }
           submit.disabled = false;
         }
       }
     },
     username,
     password,
+    captchaField ? captchaField.el : null,
     h('div', { class: 'actions' }, submit)
   );
 
@@ -1013,6 +1052,7 @@ const NAV_MENU = [
       { key: 'manage', sub: 'groups', label: '用户组管理', icon: 'groups', perm: 'admin.edit_groups_of_all' },
       { key: 'manage', sub: 'classes', label: '班级管理', icon: 'school', perm: 'admin.view_classes' },
       { key: 'manage', sub: 'login', label: '登录设置', icon: 'login', perm: 'admin.edit_login_settings' },
+      { key: 'manage', sub: 'captcha', label: '验证码设置', icon: 'shield_person', perm: 'admin.edit_login_settings' },
       { key: 'manage', sub: 'oauth', label: 'OAuth 设置', icon: 'shield', perm: 'admin.edit_oauth_settings' },
       { key: 'manage', sub: 'ai', label: 'AI 设置', icon: 'smart_toy', perm: 'admin.edit_ai_settings' },
       { key: 'manage', sub: 'ai-logs', label: 'AI 使用记录', icon: 'history', perm: 'admin.view_ai_logs' },
@@ -4289,6 +4329,7 @@ async function renderManage(main) {
     groups: can('admin.edit_groups_of_all'),
     classes: can('admin.view_classes'),
     login: can('admin.edit_login_settings'),
+    captcha: can('admin.edit_login_settings'),
     oauth: can('admin.edit_oauth_settings'),
     ai: can('admin.edit_ai_settings'),
     'ai-logs': can('admin.view_ai_logs'),
@@ -4296,13 +4337,14 @@ async function renderManage(main) {
     about: true
   };
   if (!allowed[state.manage.view]) {
-    state.manage.view = ['users', 'groups', 'classes', 'login', 'oauth', 'ai', 'ai-logs', 'settings', 'about'].find((v) => allowed[v]) || 'users';
+    state.manage.view = ['users', 'groups', 'classes', 'login', 'captcha', 'oauth', 'ai', 'ai-logs', 'settings', 'about'].find((v) => allowed[v]) || 'users';
   }
 
   if (state.manage.view === 'users') await renderUsers(main);
   else if (state.manage.view === 'groups') await renderGroups(main);
   else if (state.manage.view === 'classes') renderClasses(main);
   else if (state.manage.view === 'login') renderLoginSettings(main);
+  else if (state.manage.view === 'captcha') await renderCaptchaSettings(main);
   else if (state.manage.view === 'oauth') main.append(await renderOAuthSettingsCard());
   else if (state.manage.view === 'ai') renderAiSettings(main);
   else if (state.manage.view === 'ai-logs') await renderAiLogs(main);
@@ -5317,6 +5359,209 @@ const TZ_OFFSETS = (() => {
   [210, 270, 330, 345, 525, 570, -570, 765].forEach((v) => set.add(v));
   return [...set].sort((a, b) => a - b);
 })();
+
+async function renderCaptchaSettings(main) {
+  let data;
+  try {
+    data = await api.captchaSettings();
+  } catch (err) {
+    main.append(
+      h(
+        'section',
+        { class: 'card' },
+        h('div', { class: 'card-head' }, iconEl({ text: 'shield_person' }), h('h3', { text: '验证码设置' })),
+        h('p', { class: 'error-text', style: { margin: 0 }, text: requestFailureMessage(err) })
+      )
+    );
+    return;
+  }
+
+  const defaults = data.defaults || {};
+  const enabledSwitch = h('md-switch', { selected: data.enabled === true });
+  const siteKey = h('md-outlined-text-field', {
+    class: 'field',
+    label: 'reCAPTCHA Site Key',
+    value: data.siteKey || ''
+  });
+  const secretKey = h('md-outlined-text-field', {
+    class: 'field',
+    label: 'reCAPTCHA Secret Key',
+    type: 'password',
+    value: '',
+    supportingText: data.secretKeyConfigured
+      ? '已配置，留空则保持当前 Secret Key 不变'
+      : '尚未配置 Secret Key'
+  });
+  const scriptUrl = h('md-outlined-text-field', {
+    class: 'field',
+    label: 'reCAPTCHA 脚本地址（留空使用默认）',
+    value: data.scriptUrl || '',
+    supportingText: `默认：${defaults.scriptUrl || 'https://www.recaptcha.net/recaptcha/api.js?render=explicit'}`
+  });
+  const verifyUrl = h('md-outlined-text-field', {
+    class: 'field',
+    label: 'reCAPTCHA 验证地址（留空使用默认）',
+    value: data.verifyUrl || '',
+    supportingText: `默认：${defaults.verifyUrl || 'https://www.recaptcha.net/recaptcha/api/siteverify'}`
+  });
+  const proxyUrl = h('md-outlined-text-field', {
+    class: 'field',
+    label: '验证代理地址（可选）',
+    value: data.proxyUrl || '',
+    supportingText: '例如 http://127.0.0.1:7890；留空则自动使用环境变量或系统代理'
+  });
+
+  const openTestDialog = () => {
+    let testBtn = null;
+    let token = '';
+    const errorEl = h('p', { class: 'error-text', style: { margin: '4px 0 0' } });
+    const field = createRecaptchaField({
+      siteKey: siteKey.value.trim(),
+      scriptUrl: scriptUrl.value.trim(),
+      onChange: (value) => {
+        token = value;
+        if (testBtn) testBtn.disabled = !token;
+      }
+    });
+    testBtn = h(
+      'md-filled-button',
+      {
+        disabled: true,
+        '@click': async () => {
+          testBtn.disabled = true;
+          errorEl.textContent = '';
+          try {
+            await api.verifyCaptcha({
+              token,
+              secretKey: secretKey.value.trim(),
+              verifyUrl: verifyUrl.value.trim(),
+              proxyUrl: proxyUrl.value.trim()
+            });
+            toast('人机验证通过');
+            dlg.close('ok');
+          } catch (err) {
+            errorEl.textContent = requestFailureMessage(err) || '人机验证失败';
+            token = '';
+            field.reset();
+            testBtn.disabled = true;
+          }
+        }
+      },
+      '验证'
+    );
+    const dlg = h(
+      'md-dialog',
+      {},
+      h('div', { slot: 'headline', text: '测试人机验证' }),
+      h(
+        'div',
+        { slot: 'content', class: 'dialog-form captcha-dialog' },
+        h('p', {
+          class: 'muted',
+          style: { margin: '0' },
+          text: '请完成下方 reCAPTCHA 验证，以测试当前填写的配置。'
+        }),
+        field.el,
+        errorEl
+      ),
+      h(
+        'div',
+        { slot: 'actions' },
+        h('md-text-button', { '@click': () => dlg.close('cancel') }, '取消'),
+        testBtn
+      )
+    );
+    document.body.append(dlg);
+    dlg.addEventListener('closed', () => {
+      field.destroy();
+      dlg.remove();
+    });
+    dlg.show();
+  };
+
+  const saveButton = h(
+    'md-filled-button',
+    {
+      '@click': async () => {
+        saveButton.disabled = true;
+        try {
+          const res = await api.saveCaptchaSettings({
+            enabled: Boolean(enabledSwitch.selected),
+            siteKey: siteKey.value.trim(),
+            secretKey: secretKey.value.trim(),
+            scriptUrl: scriptUrl.value.trim(),
+            verifyUrl: verifyUrl.value.trim(),
+            proxyUrl: proxyUrl.value.trim()
+          });
+          const next = res?.settings || {};
+          state.settings = {
+            ...state.settings,
+            captcha: {
+              loginEnabled: next.enabled === true,
+              siteKey: next.siteKey || '',
+              scriptUrl: next.scriptUrl || defaults.scriptUrl || ''
+            }
+          };
+          toast('验证码设置已保存');
+          refreshContent();
+        } catch (err) {
+          saveButton.disabled = false;
+          handleError(err);
+        }
+      }
+    },
+    iconEl({ slot: 'icon', text: 'save' }),
+    '保存设置'
+  );
+
+  const testButton = h(
+    'md-outlined-button',
+    { '@click': openTestDialog },
+    iconEl({ slot: 'icon', text: 'task_alt' }),
+    '测试验证'
+  );
+
+  main.append(
+    h(
+      'section',
+      { class: 'card' },
+      h(
+        'div',
+        { class: 'card-head' },
+        iconEl({ text: 'shield_person' }),
+        h('h3', { text: '验证码设置' })
+      ),
+      h(
+        'p',
+        {
+          class: 'muted',
+          style: { marginTop: 0 },
+          text: '启用后，使用账号密码登录时需要完成 reCAPTCHA 人机验证；设备登录不受影响。'
+        }
+      ),
+      h(
+        'div',
+        { class: 'login-settings' },
+        h(
+          'div',
+          { class: 'login-setting-row' },
+          h(
+            'div',
+            {},
+            h('div', { class: 'login-setting-label', text: '启用登录验证码' }),
+            h('div', {
+              class: 'muted',
+              text: '开启后，密码登录时必须完成 reCAPTCHA 验证。'
+            })
+          ),
+          enabledSwitch
+        )
+      ),
+      h('div', { style: { marginTop: '14px' } }, siteKey, secretKey, scriptUrl, verifyUrl, proxyUrl),
+      h('div', { class: 'actions', style: { marginTop: '16px' } }, saveButton, testButton)
+    )
+  );
+}
 
 function openOAuthClientDialog(existing) {
   const isEdit = Boolean(existing);

@@ -28,6 +28,11 @@ import {
   normalizeWeeklyAiCredits
 } from '../permissions.js';
 import { AI_DEFAULTS, publicAdminSettings } from '../ai.js';
+import {
+  DEFAULT_RECAPTCHA_SCRIPT_URL,
+  DEFAULT_RECAPTCHA_VERIFY_URL,
+  verifyRecaptchaToken
+} from '../recaptcha.js';
 
 const router = express.Router();
 
@@ -317,6 +322,115 @@ router.put('/admin/login-settings', requireAuth, (req, res) => {
       autoBindDeviceInfo: db.settings.autoBindDeviceInfo === true
     }
   });
+});
+
+/* ------------------------------ reCAPTCHA settings ------------------------------ */
+
+function captchaAdminSettings(db) {
+  const settings = db.settings || {};
+  return {
+    enabled: settings.captchaLoginEnabled === true,
+    siteKey: String(settings.recaptchaSiteKey || '').trim(),
+    secretKeyConfigured: Boolean(String(settings.recaptchaSecretKey || '').trim()),
+    scriptUrl: String(settings.recaptchaScriptUrl || '').trim(),
+    verifyUrl: String(settings.recaptchaVerifyUrl || '').trim(),
+    proxyUrl: String(settings.recaptchaProxyUrl || '').trim(),
+    defaults: {
+      scriptUrl: DEFAULT_RECAPTCHA_SCRIPT_URL,
+      verifyUrl: DEFAULT_RECAPTCHA_VERIFY_URL
+    }
+  };
+}
+
+function validateOptionalUrl(value, label, { allowBareHttp = false } = {}) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return { value: '' };
+  const candidate = allowBareHttp && !/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? `http://${raw}` : raw;
+  try {
+    const url = new URL(candidate);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('protocol');
+    return { value: raw };
+  } catch {
+    return { error: `${label}格式无效，请使用 http:// 或 https:// 地址` };
+  }
+}
+
+router.get('/admin/captcha-settings', requireAuth, (req, res) => {
+  const db = loadDb();
+  const perms = permsOf(db, req);
+  if (!perms.has('admin.edit_login_settings')) {
+    res.status(403).json({ error: '无权查看验证码设置' });
+    return;
+  }
+  res.json(captchaAdminSettings(db));
+});
+
+router.put('/admin/captcha-settings', requireAuth, (req, res) => {
+  const db = loadDb();
+  const perms = permsOf(db, req);
+  if (!perms.has('admin.edit_login_settings')) {
+    res.status(403).json({ error: '无权修改验证码设置' });
+    return;
+  }
+  const body = req.body || {};
+  const enabled = body.enabled === true;
+  const siteKey = String(body.siteKey ?? db.settings.recaptchaSiteKey ?? '').trim();
+  let secretKey = String(db.settings.recaptchaSecretKey || '').trim();
+  if (body.clearSecretKey === true) {
+    secretKey = '';
+  } else if (body.secretKey !== undefined) {
+    const nextSecret = String(body.secretKey).trim();
+    if (nextSecret) secretKey = nextSecret;
+  }
+  const scriptUrl = validateOptionalUrl(body.scriptUrl ?? db.settings.recaptchaScriptUrl, 'reCAPTCHA 脚本地址');
+  if (scriptUrl.error) {
+    res.status(400).json({ error: scriptUrl.error });
+    return;
+  }
+  const verifyUrl = validateOptionalUrl(body.verifyUrl ?? db.settings.recaptchaVerifyUrl, 'reCAPTCHA 验证地址');
+  if (verifyUrl.error) {
+    res.status(400).json({ error: verifyUrl.error });
+    return;
+  }
+  const proxyUrl = validateOptionalUrl(body.proxyUrl ?? db.settings.recaptchaProxyUrl, '验证代理地址', {
+    allowBareHttp: true
+  });
+  if (proxyUrl.error) {
+    res.status(400).json({ error: proxyUrl.error });
+    return;
+  }
+  if (enabled && (!siteKey || !secretKey)) {
+    res.status(400).json({ error: '启用登录验证码前请填写 reCAPTCHA Site Key 和 Secret Key' });
+    return;
+  }
+  db.settings.captchaLoginEnabled = enabled;
+  db.settings.recaptchaSiteKey = siteKey;
+  db.settings.recaptchaSecretKey = secretKey;
+  db.settings.recaptchaScriptUrl = scriptUrl.value;
+  db.settings.recaptchaVerifyUrl = verifyUrl.value;
+  db.settings.recaptchaProxyUrl = proxyUrl.value;
+  saveDb(db);
+  res.json({ ok: true, settings: captchaAdminSettings(db) });
+});
+
+router.post('/admin/captcha-verify', requireAuth, async (req, res) => {
+  const db = loadDb();
+  const perms = permsOf(db, req);
+  if (!perms.has('admin.edit_login_settings')) {
+    res.status(403).json({ error: '无权测试验证码设置' });
+    return;
+  }
+  const body = req.body || {};
+  const verification = await verifyRecaptchaToken(body.token, db.settings, {
+    secretKey: body.secretKey,
+    verifyUrl: body.verifyUrl,
+    proxyUrl: body.proxyUrl
+  });
+  if (!verification.success) {
+    res.status(400).json({ error: verification.error || '人机验证失败' });
+    return;
+  }
+  res.json({ ok: true });
 });
 
 /* --------------------------------- Classes -------------------------------- */
