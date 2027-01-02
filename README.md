@@ -138,14 +138,14 @@ npm ci
 npm run dev
 ```
 
-开发模式下前端默认运行在 `http://localhost:5173`，后端 API 默认监听 `3300` 端口；可通过 `CLASSMEMOS_DEV_PORT` 修改后端开发端口。
+开发模式下前端默认运行在 `http://localhost:5173`，后端 API 默认监听 `3000` 端口；可通过 `CLASSMEMOS_DEV_PORT` 修改后端开发端口。
 
 ### 环境变量
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `PORT` | `3000` | 服务监听端口 |
-| `CLASSMEMOS_DEV_PORT` | `3300` | 开发模式下后端 API 端口（`npm run dev`） |
+| `CLASSMEMOS_DEV_PORT` | `3000` | 开发模式下后端 API 端口（`npm run dev`） |
 | `CLASSMEMOS_DATA_DIR` | `server/data` | 数据目录，包含数据库与会话密钥 |
 
 ## 使用指南

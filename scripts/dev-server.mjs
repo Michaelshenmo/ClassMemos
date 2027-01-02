@@ -1,5 +1,5 @@
-// Development server entrypoint. Uses a non-privileged default port that is
-// less likely to collide with Windows/Hyper-V excluded port ranges than 3000.
-const port = process.env.CLASSMEMOS_DEV_PORT || process.env.PORT || '3300';
+// Development server entrypoint. Defaults to 3000 and can be overridden with
+// CLASSMEMOS_DEV_PORT or PORT.
+const port = process.env.CLASSMEMOS_DEV_PORT || process.env.PORT || '3000';
 process.env.PORT = port;
 await import('../server/index.js');

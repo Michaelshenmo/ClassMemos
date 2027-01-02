@@ -31,7 +31,7 @@ const buildInfo = {
   builtAt: new Date().toISOString()
 };
 
-const devApiPort = process.env.CLASSMEMOS_DEV_PORT || process.env.PORT || '3300';
+const devApiPort = process.env.CLASSMEMOS_DEV_PORT || process.env.PORT || '3000';
 const devApiTarget = `http://localhost:${devApiPort}`;
 
 export default defineConfig({

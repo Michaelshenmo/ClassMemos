@@ -72,7 +72,7 @@ server.on('error', (err) => {
   if (err?.code === 'EACCES') {
     console.error(
       `[classmemos] 无法监听端口 ${PORT}：该端口可能被系统保留或被占用。` +
-        `请设置其他端口后重试，例如 PORT=3300（开发模式默认使用 3300）。`
+        `请设置其他端口后重试，例如 PORT=3300。`
     );
   } else if (err?.code === 'EADDRINUSE') {
     console.error(`[classmemos] 端口 ${PORT} 已被占用，请设置其他端口后重试，例如 PORT=3300。`);
